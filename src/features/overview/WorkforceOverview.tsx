@@ -1,0 +1,340 @@
+import { useSearchParams } from 'react-router';
+import { SectionHeader as Section } from '@/components/shared/SectionHeader';
+import { StatCard, type StatTone } from '@/components/shared/StatCard';
+import { TabStrip } from '@/components/shared/TabStrip';
+import { Badge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
+import { Card } from '@/components/ui/Card';
+import { LoadingState } from '@/components/ui/LoadingState';
+import { SOTK_LEVELS } from '@/constants/sotk';
+import { useWorkforce } from '@/context/WorkforceContext';
+import { PositionTable } from '@/features/formations/PositionTable';
+import { getHistoryEventMeta } from '@/utils/historyLabels';
+
+const DASHBOARD_TABS = [
+  { id: 'ringkasan', label: 'Ringkasan', icon: 'grid' },
+  { id: 'laporan', label: 'Laporan Unit Kerja', icon: 'report' },
+] as const;
+
+export function WorkforceOverview() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeTab = searchParams.get('tab') === 'laporan' ? 'laporan' : 'ringkasan';
+
+  const {
+    period,
+    dashboard,
+    dashboardLoading,
+    dashboardError,
+    setDetail,
+    navigate,
+    filteredPositions,
+    quota,
+    filled,
+    vacant,
+    rate,
+  } = useWorkforce();
+
+  const totalEmployees = dashboard?.metrics.totalEmployees ?? 0;
+  const externalActive = dashboard?.metrics.externalActive ?? 0;
+
+  const stats: {
+    label: string;
+    value: number;
+    description: string;
+    icon: string;
+    tone: StatTone;
+  }[] = [
+    {
+      label: 'Total Pegawai',
+      value: totalEmployees,
+      description: `Pegawai aktif (${externalActive} tugas eksternal aktif)`,
+      icon: 'users',
+      tone: 'primary',
+    },
+    {
+      label: 'Total Formasi',
+      value: quota,
+      description: 'Kebutuhan formasi aktif SOTK 0337',
+      icon: 'brief',
+      tone: 'gray',
+    },
+    {
+      label: 'Formasi Terisi',
+      value: filled,
+      description: `${rate}% dari total formasi`,
+      icon: 'check',
+      tone: 'green',
+    },
+    {
+      label: 'Formasi Kosong',
+      value: vacant,
+      description: `${100 - rate}% perlu pemenuhan`,
+      icon: 'users',
+      tone: 'amber',
+    },
+  ];
+
+  const byLevelLookup = new Map(
+    (dashboard?.distributions.byLevel ?? []).map((item) => [item.label, item.filled]),
+  );
+
+  const levelTotals = SOTK_LEVELS.map((lvl) => {
+    const short = lvl.replace('Level ', '');
+    return {
+      label: short,
+      count: byLevelLookup.get(short) ?? 0,
+    };
+  });
+
+  const maxLevelCount = Math.max(...levelTotals.map((item) => item.count), 10);
+  const yStep = Math.ceil(maxLevelCount / 3 / 50) * 50 || 50;
+  const yMax = yStep * 3;
+  const yTicks = [yMax, yStep * 2, yStep, 0];
+
+  const topVacantUnits = (dashboard?.distributions.byUnitFormations ?? [])
+    .filter((u) => u.vacant > 0)
+    .sort((a, b) => b.vacant - a.vacant)
+    .slice(0, 4);
+  const maxUnitVacant = Math.max(...topVacantUnits.map((u) => u.vacant), 1);
+
+  const recentActivities = dashboard?.recentActivities ?? [];
+
+  const handleTabChange = (tabId: string) => {
+    if (tabId === 'ringkasan') {
+      setSearchParams({});
+    } else {
+      setSearchParams({ tab: 'laporan' });
+    }
+  };
+
+  return (
+    <div className="space-y-3">
+      <TabStrip
+        ariaLabel="Tampilan dashboard dan laporan"
+        tabs={DASHBOARD_TABS}
+        activeId={activeTab}
+        onChange={handleTabChange}
+      />
+
+      {dashboardError && (
+        <div
+          role="alert"
+          className="rounded-lg border border-toast-border bg-danger-soft px-4 py-3 text-xs text-danger"
+        >
+          {dashboardError}
+        </div>
+      )}
+
+      {dashboardLoading && !dashboard ? (
+        <LoadingState label="Memuat statistik pengawakan dari Neon PostgreSQL..." />
+      ) : activeTab === 'laporan' ? (
+        <Card className="overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3">
+            <Section
+              title="Laporan per Unit Kerja"
+              subtitle={`Rekapitulasi aktual database · periode ${period}`}
+            />
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-xs text-primary"
+              onClick={() => navigate('Riwayat Pengawakan')}
+            >
+              Lihat riwayat pengawakan →
+            </Button>
+          </div>
+          <PositionTable positions={filteredPositions} onDetail={setDetail} />
+        </Card>
+      ) : (
+        <>
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
+            {stats.map((item) => (
+              <StatCard key={item.label} compact {...item} />
+            ))}
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-12">
+            <Card className="flex flex-col justify-between p-4 xl:col-span-3">
+              <Section
+                title="Distribusi Formasi Terisi"
+                subtitle="Sebaran per level SOTK"
+                aside={<Badge tone="gray">5 Level</Badge>}
+              />
+              <div className="mt-3 flex gap-2">
+                <div className="flex h-32 flex-col justify-between pb-5 text-[11px] text-text-secondary">
+                  {yTicks.map((n) => (
+                    <span key={n}>{n.toLocaleString('id-ID')}</span>
+                  ))}
+                </div>
+                <div
+                  role="img"
+                  aria-label={`Distribusi ${filled} formasi terisi di lima level organisasi`}
+                  className="relative grid h-32 flex-1 grid-cols-5 gap-1.5 border-b border-border bg-[repeating-linear-gradient(to_top,transparent_0,transparent_34px,var(--color-chart-grid-soft)_35px,var(--color-chart-grid-soft)_36px)] px-1"
+                >
+                  {levelTotals.map((item, i) => (
+                    <div
+                      key={item.label}
+                      className="relative flex h-full flex-col items-center justify-end"
+                    >
+                      <span className="mb-1 text-[10px] font-medium">
+                        {item.count.toLocaleString('id-ID')}
+                      </span>
+                      <div
+                        style={{
+                          height: `${Math.max(item.count > 0 ? 4 : 0, (item.count / yMax) * 96)}px`,
+                        }}
+                        className={`w-full max-w-[28px] rounded-t-md ${
+                          [
+                            'bg-chart-light',
+                            'bg-chart-light',
+                            'bg-chart-mid',
+                            'bg-primary-hover',
+                            'bg-primary',
+                          ][i]
+                        }`}
+                      />
+                      <span className="absolute -bottom-5 whitespace-nowrap text-[10px] text-text-secondary">
+                        {item.label}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <div className="mt-6 flex items-center justify-center gap-1.5 text-[11px] text-text-secondary">
+                <span className="h-2 w-2 rounded-sm bg-primary" />
+                Pemangku aktif per level SOTK
+              </div>
+            </Card>
+
+            <Card className="flex flex-col justify-between p-4 xl:col-span-3">
+              <Section title="Keterisian Formasi" subtitle="Terisi vs kosong" />
+              <div className="my-2 flex items-center justify-center gap-4">
+                <div
+                  role="img"
+                  aria-label={`${rate}% terisi, ${vacant} formasi kosong`}
+                  className="flex h-[112px] w-[112px] shrink-0 items-center justify-center rounded-full"
+                  style={{
+                    background: `conic-gradient(var(--color-primary) 0% ${rate}%, var(--color-chart-track) ${rate}% 100%)`,
+                    transform: 'rotate(-90deg)',
+                  }}
+                >
+                  <div className="flex h-[86px] w-[86px] rotate-90 flex-col items-center justify-center rounded-full bg-surface">
+                    <span className="text-xl font-semibold leading-none">{rate}%</span>
+                    <span className="mt-1 text-[11px] text-text-secondary">Terisi</span>
+                  </div>
+                </div>
+                <div className="space-y-2.5">
+                  {[
+                    ['var(--color-primary)', 'Terisi', filled],
+                    ['var(--color-chart-empty)', 'Kosong', vacant],
+                  ].map(([color, label, n]) => (
+                    <div key={label}>
+                      <div className="flex items-center gap-1.5 text-[11px] text-text-secondary">
+                        <span
+                          style={{ background: String(color) }}
+                          className="h-2 w-2 rounded-sm"
+                        />
+                        {label}
+                      </div>
+                      <p className="ml-3.5 text-sm font-semibold">
+                        {Number(n).toLocaleString('id-ID')}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <div className="rounded-lg bg-surface-tint px-3 py-1.5 text-[11px] text-primary">
+                <span className="font-medium">{vacant} formasi</span> masih tersedia
+                untuk pemenuhan.
+              </div>
+            </Card>
+
+            <Card className="flex flex-col justify-between p-4 xl:col-span-3">
+              <Section
+                title="Formasi Kosong"
+                subtitle="Top unit membutuhkan"
+                aside={
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => navigate('Master Formasi')}
+                    className="min-h-0! h-auto px-1 text-[11px] text-primary"
+                  >
+                    Semua →
+                  </Button>
+                }
+              />
+              <div className="mt-3 space-y-3">
+                {topVacantUnits.length > 0 ? (
+                  topVacantUnits.map((unitItem) => (
+                    <div key={unitItem.label}>
+                      <div className="mb-1 flex justify-between gap-2 text-[11px]">
+                        <span className="truncate font-medium text-text-muted">
+                          {unitItem.label}
+                        </span>
+                        <span className="shrink-0 font-semibold">{unitItem.vacant}</span>
+                      </div>
+                      <div className="h-1.5 rounded-full bg-chart-soft">
+                        <div
+                          className="h-1.5 rounded-full bg-primary-hover"
+                          style={{
+                            width: `${(unitItem.vacant / maxUnitVacant) * 100}%`,
+                          }}
+                        />
+                      </div>
+                    </div>
+                  ))
+                ) : (
+                  <p className="py-6 text-center text-xs text-text-secondary">
+                    Tidak ada formasi kosong pada filter ini.
+                  </p>
+                )}
+              </div>
+            </Card>
+
+            <Card className="flex flex-col justify-between p-4 xl:col-span-3">
+              <Section
+                title="Aktivitas Terkini"
+                subtitle="Perubahan pengawakan nyata"
+                aside={
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => navigate('Riwayat Pengawakan')}
+                    className="min-h-0! h-auto px-1 text-[11px] text-primary"
+                  >
+                    Riwayat →
+                  </Button>
+                }
+              />
+              <div className="mt-3 space-y-2.5">
+                {recentActivities.length > 0 ? (
+                  recentActivities.slice(0, 4).map((act) => (
+                    <div
+                      key={act.id}
+                      className="rounded-lg border border-border bg-surface-warm/50 px-3 py-2 text-[11px]"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-primary">
+                          {getHistoryEventMeta(act.type).label}
+                        </span>
+                        <span className="text-text-secondary">
+                          {new Date(act.createdAt).toLocaleDateString('id-ID')}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 line-clamp-2 text-text-primary">{act.description}</p>
+                    </div>
+                  ))
+                ) : (
+                  <p className="py-6 text-center text-xs text-text-secondary">
+                    Belum ada aktivitas perubahan tercatat di database.
+                  </p>
+                )}
+              </div>
+            </Card>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

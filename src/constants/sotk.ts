@@ -1,0 +1,46 @@
+export const SOTK_PERIOD_LABEL = 'November 2026';
+export const SOTK_EFFECTIVE_DATE = '2026-11-01';
+
+export const SOTK_LEVELS = [
+  'Level I',
+  'Level II',
+  'Level III',
+  'Level IV',
+  'Level V – VI',
+] as const;
+
+export const SOTK_UNITS = [
+  'REKTORAT',
+  'KTUT',
+  'KAPRO',
+  'WAREK I',
+  'AKD',
+  'PDPB',
+  'PSKI',
+  'PSPM',
+  'WAREK II',
+  'ASSUST',
+  'KUG',
+  'SDM',
+  'PUTI',
+  'WAREK III',
+  'PADMI',
+  'KKA',
+  'PDA',
+  'WAREK IV',
+  'PPM',
+  'BTP & PB',
+  'SDGS',
+  'COE',
+  'FTE',
+  'FRI',
+  'FIF',
+  'FEB',
+  'FKS',
+  'FIK',
+  'FIT',
+  'FK',
+  'TUJ',
+  'TUS',
+  'TUP',
+] as const;

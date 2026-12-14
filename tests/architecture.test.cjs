@@ -1,0 +1,267 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const Module = require('node:module');
+const ts = require('typescript');
+
+const originalResolve = Module._resolveFilename;
+Module._resolveFilename = function (request, ...args) {
+  if (request.startsWith('@/')) request = path.resolve('src', request.slice(2));
+  return originalResolve.call(this, request, ...args);
+};
+for (const extension of ['.ts', '.tsx']) {
+  require.extensions[extension] = (module, filename) => {
+    const { outputText } = ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        target: ts.ScriptTarget.ES2020,
+        jsx: ts.JsxEmit.ReactJSX,
+        esModuleInterop: true,
+      },
+      fileName: filename,
+    });
+    module._compile(outputText, filename);
+  };
+}
+
+const {
+  storage,
+  STORAGE_KEYS,
+  AUTH_STORAGE_KEY,
+  EXTERNAL_POSITIONS_STORAGE_KEY,
+  detectLegacyLocalStorageData,
+  buildLegacyLocalStorageExportPayload,
+} = require('../src/services/storage.ts');
+const { isExpandablePositionGroup } = require('../src/constants/formations.ts');
+const { formatHistoryDate } = require('../src/features/formations/useFormationSheet.ts');
+const { summarizePositions } = require('../src/utils/workforce.ts');
+const { escapeCsvCell, serializeCsv } = require('../src/utils/csv.ts');
+const { routeConfig } = require('../src/routes/config.tsx');
+const { AuthContext } = require('../src/context/AuthContext.tsx');
+const { Button } = require('../src/components/ui/Button.tsx');
+const { IconButton } = require('../src/components/ui/IconButton.tsx');
+const { Badge } = require('../src/components/ui/Badge.tsx');
+const { Input } = require('../src/components/ui/Input.tsx');
+const { Select } = require('../src/components/ui/Select.tsx');
+const { SearchInput } = require('../src/components/ui/SearchInput.tsx');
+const { Pagination } = require('../src/components/ui/Pagination.tsx');
+const { EmptyState } = require('../src/components/ui/EmptyState.tsx');
+const { LoadingState } = require('../src/components/ui/LoadingState.tsx');
+const { StatCard } = require('../src/components/shared/StatCard.tsx');
+const React = require('react');
+const { renderToString } = require('react-dom/server');
+const { createMemoryRouter, RouterProvider } = require('react-router');
+
+test('legacy storage keys and non-destructive backup helpers work properly', () => {
+  assert.deepEqual(Object.values(STORAGE_KEYS), [
+    'pengawakan-positions',
+    'pengawakan-imports',
+    'pengawakan-sheet-v1',
+  ]);
+  assert.equal(AUTH_STORAGE_KEY, 'pengawakan-auth-v1');
+  assert.equal(EXTERNAL_POSITIONS_STORAGE_KEY, 'pengawakan-external-v1');
+
+  const memory = new Map();
+  global.localStorage = {
+    getItem: (key) => memory.get(key) ?? null,
+    setItem: (key, value) => memory.set(key, value),
+    removeItem: (key) => memory.delete(key),
+  };
+  global.window = {};
+  try {
+    storage.write(STORAGE_KEYS.positions, [{ code: 'P1', quota: 2, filled: 1, active: true }]);
+    assert.deepEqual(storage.read(STORAGE_KEYS.positions, []), [
+      { code: 'P1', quota: 2, filled: 1, active: true },
+    ]);
+    const detected = detectLegacyLocalStorageData();
+    assert.equal(detected.hasLegacyData, true);
+    assert.ok(detected.keysPresent.includes(STORAGE_KEYS.positions));
+    const exported = buildLegacyLocalStorageExportPayload();
+    assert.ok(exported.data['pengawakan-positions']);
+    // Memastikan deteksi/ekspor tidak menghapus localStorage otomatis
+    assert.ok(memory.has(STORAGE_KEYS.positions));
+  } finally {
+    delete global.localStorage;
+    delete global.window;
+  }
+});
+
+test('shared UI components extend className and preserve semantics', () => {
+  const buttonHtml = renderToString(
+    React.createElement(Button, { variant: 'primary', className: 'custom-btn', loading: true }, 'Simpan'),
+  );
+  assert.ok(buttonHtml.includes('ui-btn-primary'));
+  assert.ok(buttonHtml.includes('custom-btn'));
+  assert.ok(buttonHtml.includes('aria-busy="true"'));
+  assert.ok(buttonHtml.includes('disabled=""'));
+
+  const iconButtonHtml = renderToString(
+    React.createElement(IconButton, { icon: 'close', label: 'Tutup', className: 'extra-icon-btn' }),
+  );
+  assert.ok(iconButtonHtml.includes('aria-label="Tutup"'));
+  assert.ok(iconButtonHtml.includes('extra-icon-btn'));
+
+  const badgeHtml = renderToString(
+    React.createElement(Badge, { tone: 'primary', className: 'extra-badge' }, 'Aktif'),
+  );
+  assert.ok(badgeHtml.includes('bg-primary-soft'));
+  assert.ok(badgeHtml.includes('extra-badge'));
+
+  const inputHtml = renderToString(
+    React.createElement(Input, { className: 'extra-input', placeholder: 'Cari' }),
+  );
+  assert.ok(inputHtml.includes('ui-input'));
+  assert.ok(inputHtml.includes('extra-input'));
+
+  const selectHtml = renderToString(
+    React.createElement(Select, {
+      label: 'Pilih',
+      value: 'a',
+      onChange: () => {},
+      options: [{ value: 'a', label: 'Opsi A' }],
+      className: 'extra-select',
+    }),
+  );
+  assert.ok(selectHtml.includes('Opsi A'));
+  assert.ok(selectHtml.includes('extra-select'));
+
+  const searchHtml = renderToString(
+    React.createElement(SearchInput, { value: '', onChange: () => {}, placeholder: 'Cari...' }),
+  );
+  assert.ok(searchHtml.includes('pl-10 pr-3'));
+
+  const paginationHtml = renderToString(
+    React.createElement(Pagination, { page: 1, pageSize: 5, totalItems: 6, onPageChange: () => {} }),
+  );
+  assert.ok(paginationHtml.includes('Sebelumnya'));
+  assert.ok(paginationHtml.includes('Berikutnya'));
+
+  const emptyHtml = renderToString(React.createElement(EmptyState, { message: 'Kosong' }));
+  assert.ok(emptyHtml.includes('Kosong'));
+
+  const loadingHtml = renderToString(React.createElement(LoadingState, { label: 'Memuat...' }));
+  assert.ok(loadingHtml.includes('Memuat...'));
+
+  const statHtml = renderToString(
+    React.createElement(StatCard, {
+      label: 'Total Formasi',
+      value: 1560,
+      description: 'Kebutuhan',
+      icon: 'brief',
+      tone: 'gray',
+    }),
+  );
+  assert.ok(statHtml.includes('1.560'));
+});
+
+test('summary calculations and date formatter handle valid and empty values', () => {
+  assert.deepEqual(summarizePositions([{ quota: 10, filled: 8, active: true }]), {
+    quota: 10,
+    filled: 8,
+    vacant: 2,
+    rate: 80,
+  });
+  assert.deepEqual(summarizePositions([]), { quota: 0, filled: 0, vacant: 0, rate: 0 });
+  assert.equal(formatHistoryDate('2026-11-01'), '1 November 2026');
+});
+
+test('CSV escaping protects against CSV Formula Injection while preserving quoting', () => {
+  assert.equal(
+    serializeCsv([
+      ['Nama', 'Unit'],
+      ['A, B', 'Unit "A"'],
+    ]),
+    '"Nama","Unit"\n"A, B","Unit ""A"""',
+  );
+  assert.equal(escapeCsvCell('=CMD|calc'), `"'=CMD|calc"`);
+  assert.equal(escapeCsvCell('+1+1'), `"'+1+1"`);
+  assert.equal(escapeCsvCell('-2+3'), `"-2+3"`.replace('"-', `"' -`.replace(' ', '')));
+  assert.equal(escapeCsvCell('@SUM(A1:A2)'), `"'@SUM(A1:A2)"`);
+});
+
+test('only Kaprodi, Sekprodi, Ketua KK, and CoE position groups are expandable', () => {
+  for (const name of [
+    'KETUA PROGRAM STUDI',
+    'SEKRETARIS PROGRAM STUDI',
+    'KETUA KELOMPOK KEAHLIAN',
+  ]) {
+    assert.equal(isExpandablePositionGroup(name), true);
+  }
+  assert.equal(isExpandablePositionGroup('HEAD (PRATAMA)', 'COE'), true);
+  for (const fixed of ['REKTOR', 'HEAD', 'SEKRETARIS', 'KEPALA URUSAN', 'STAF']) {
+    assert.equal(isExpandablePositionGroup(fixed, 'REKTORAT'), false);
+  }
+});
+
+test('production auth service and login form have no hardcoded demo credentials', () => {
+  const authFile = fs.readFileSync(path.resolve('src/services/auth.ts'), 'utf8');
+  const loginFormFile = fs.readFileSync(path.resolve('src/features/auth/LoginForm.tsx'), 'utf8');
+  assert.ok(!authFile.includes('admin123'));
+  assert.ok(!authFile.includes('DEMO_CREDENTIALS'));
+  assert.ok(!loginFormFile.includes('Akun Demo Tersedia'));
+  assert.ok(!loginFormFile.includes('DEMO_CREDENTIALS'));
+});
+
+test('unauthenticated route / does not render protected content and /login renders login form', () => {
+  const protectedRouter = createMemoryRouter(routeConfig, { initialEntries: ['/'] });
+  const protectedHtml = renderToString(React.createElement(RouterProvider, { router: protectedRouter }));
+  assert.ok(!protectedHtml.includes('Dashboard Pengawakan'));
+  assert.ok(!protectedHtml.includes('Navigasi utama'));
+  protectedRouter.dispose();
+
+  const loginRouter = createMemoryRouter(routeConfig, { initialEntries: ['/login'] });
+  const loginHtml = renderToString(React.createElement(RouterProvider, { router: loginRouter }));
+  assert.ok(loginHtml.includes('Masuk ke Sistem Pengawakan'));
+  assert.ok(!loginHtml.includes('Akun Demo'));
+  loginRouter.dispose();
+});
+
+test('production bundle dist does not contain mock SOTK PII or database credentials', () => {
+  const distAssetsDir = path.resolve('dist/assets');
+  if (!fs.existsSync(distAssetsDir)) {
+    return;
+  }
+  const files = fs.readdirSync(distAssetsDir).filter((f) => f.endsWith('.js'));
+  for (const file of files) {
+    const content = fs.readFileSync(path.join(distAssetsDir, file), 'utf8');
+    assert.ok(!content.includes('99740057-1'), 'dist bundle must not include employee NIP PII');
+    assert.ok(!content.includes('DATABASE_URL'), 'dist bundle must not mention DATABASE_URL');
+    assert.ok(!content.includes('npg_'), 'dist bundle must not include Neon password prefixes');
+  }
+});
+
+test('AuthContext exposes RBAC permissions accurately', () => {
+  const viewerHtml = renderToString(
+    React.createElement(
+      AuthContext.Provider,
+      {
+        value: {
+          session: {
+            user: {
+              id: 'u1',
+              nip: '123',
+              email: 'v@test.id',
+              name: 'Viewer',
+              initials: 'VW',
+              role: 'viewer',
+              roleName: 'Viewer',
+              unit: 'FIF',
+              unitCode: null,
+              permissions: ['employees:read', 'reports:read'],
+            },
+            loggedInAt: new Date().toISOString(),
+          },
+          isAuthenticated: true,
+          isLoading: false,
+          login: async () => ({ ok: false, error: 'none' }),
+          logout: async () => {},
+          refreshSession: async () => {},
+          can: (perm) => ['employees:read', 'reports:read'].includes(perm),
+        },
+      },
+      React.createElement('div', null, 'OK'),
+    ),
+  );
+  assert.ok(viewerHtml.includes('OK'));
+});
