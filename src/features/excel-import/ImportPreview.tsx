@@ -1,8 +1,11 @@
-import { Badge, type BadgeTone } from '@/components/ui/Badge';
-import { Button } from '@/components/ui/Button';
+import { useEffect, useState } from 'react';
+import { StatusBadge, type BadgeTone } from '@/components/ui/Badge';
+import { Button, PrimaryButton, SecondaryButton } from '@/components/ui/Button';
 import { DataTable, TableHeader } from '@/components/ui/DataTable';
+import { EmptyState } from '@/components/ui/EmptyState';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
+import { SearchInput } from '@/components/ui/SearchInput';
 import { useWorkforce } from '@/context/WorkforceContext';
 import type { ImportDiffStatus } from '@/features/excel-import/useExcelImport';
 
@@ -33,6 +36,19 @@ export function ImportPreview() {
     previewData,
     commitImport,
   } = useWorkforce();
+  const [searchRow, setSearchRow] = useState('');
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+
+  useEffect(() => {
+    if (!committing) {
+      setElapsedSeconds(0);
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setElapsedSeconds((prev) => prev + 1);
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [committing]);
 
   if (!preview || !previewData) return null;
 
@@ -45,12 +61,20 @@ export function ImportPreview() {
   const unchangedCount = batch.unchangedCount ?? 0;
   const errorCount = (batch.invalidCount ?? batch.invalidRows) + (batch.duplicateCount ?? batch.duplicateRows);
 
+  const normalizedQuery = searchRow.trim().toLowerCase();
   const filteredRows = previewRows.filter((row) => {
-    if (changeType === 'ALL') return true;
     if (changeType === 'ERROR') {
-      return row.validationStatus === 'INVALID' || row.validationStatus === 'DUPLICATE';
+      if (row.validationStatus !== 'INVALID' && row.validationStatus !== 'DUPLICATE') return false;
+    } else if (changeType !== 'ALL' && row.validationStatus !== changeType) {
+      return false;
     }
-    return row.validationStatus === changeType;
+    if (!normalizedQuery) return true;
+    return (
+      row.nip.toLowerCase().includes(normalizedQuery) ||
+      row.name.toLowerCase().includes(normalizedQuery) ||
+      (row.structuralPosition || '').toLowerCase().includes(normalizedQuery) ||
+      (row.unitCode || '').toLowerCase().includes(normalizedQuery)
+    );
   });
 
   const hasChangesToApply =
@@ -82,10 +106,7 @@ export function ImportPreview() {
       </p>
 
       {importError && (
-        <div
-          role="alert"
-          className="mb-4 rounded-lg border border-toast-border bg-danger-soft px-4 py-3 text-xs text-danger"
-        >
+        <div role="alert" className="ds-alert-error mb-4">
           {importError}
         </div>
       )}
@@ -142,9 +163,22 @@ export function ImportPreview() {
         </label>
       </div>
 
-      <div className="max-h-[320px] overflow-auto rounded-lg border border-border">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2.5">
+        <SearchInput
+          value={searchRow}
+          onChange={(e) => setSearchRow(e.target.value)}
+          placeholder="Cari NIP, nama, unit, atau jabatan di hasil deteksi..."
+          wrapperClassName="w-full sm:max-w-sm"
+        />
+        <span className="text-xs text-text-secondary">
+          Menampilkan <strong>{filteredRows.length.toLocaleString('id-ID')}</strong> baris{' '}
+          {changeType === 'ALL' ? 'sampel gabungan' : 'pada kategori ini'}
+        </span>
+      </div>
+
+      <div className="ds-table-scroll max-h-[320px] overflow-y-auto rounded-lg border border-border">
         <DataTable density="compact">
-          <thead className="sticky top-0 bg-table-header text-xs text-text-secondary">
+          <thead className="sticky top-0 z-10">
             <tr>
               {[
                 'Baris',
@@ -165,19 +199,21 @@ export function ImportPreview() {
                 tone: 'gray' as const,
               };
               return (
-                <tr key={`${row.validationStatus}-${row.nip}-${idx}`} className="border-t border-border">
-                  <td className="text-xs text-text-secondary">
+                <tr key={`${row.validationStatus}-${row.nip}-${idx}`}>
+                  <td className="tabular-nums text-text-secondary">
                     {row.rowNumber > 0 ? row.rowNumber : 'DB'}
                   </td>
-                  <td className="text-xs tabular-nums">{row.nip || '—'}</td>
-                  <td className="font-medium">{row.name || '—'}</td>
-                  <td>
-                    <Badge tone={badgeMeta.tone}>{badgeMeta.label}</Badge>
+                  <td className="tabular-nums text-text-secondary whitespace-nowrap">
+                    {row.nip || '—'}
                   </td>
-                  <td className="text-xs text-text-muted">
+                  <td className="font-semibold text-text-primary">{row.name || '—'}</td>
+                  <td>
+                    <StatusBadge tone={badgeMeta.tone}>{badgeMeta.label}</StatusBadge>
+                  </td>
+                  <td className="text-text-secondary">
                     {row.previousSummary || row.errorMessage || '—'}
                   </td>
-                  <td className="text-xs text-text-primary">
+                  <td className="text-text-primary">
                     {row.newSummary || `${row.structuralPosition || '—'} · ${row.unitCode || '—'}`}
                   </td>
                 </tr>
@@ -185,9 +221,12 @@ export function ImportPreview() {
             })}
           </tbody>
         </DataTable>
+        {filteredRows.length === 0 && (
+          <EmptyState message="Tidak ada data yang cocok pada filter pratinjau ini." />
+        )}
       </div>
 
-      <label className="mt-4 flex items-center gap-3 rounded-lg bg-surface-tint px-4 py-3 text-sm">
+      <label className="ds-alert-info mt-4 flex items-center gap-3">
         <Input
           type="checkbox"
           disabled={committing}
@@ -198,22 +237,46 @@ export function ImportPreview() {
         Saya telah meninjau hasil deteksi perubahan dan menyetujui penyimpanan ke database.
       </label>
 
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+      {committing && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="ds-alert-info mt-3 space-y-2"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-semibold text-primary">
+              Menyimpan transaksi batch ke Neon PostgreSQL secara massal...
+            </span>
+            <span className="tabular-nums text-text-secondary">
+              Berjalan {elapsedSeconds} detik · Estimasi 2–6 detik
+            </span>
+          </div>
+          <div className="ds-progress-track">
+            <div className="ds-progress-indeterminate" />
+          </div>
+        </div>
+      )}
+
+      <div className="mt-4 flex flex-col-reverse gap-3 border-t border-border pt-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
         <span className="text-xs text-text-secondary">
-          Menampilkan maks. 300 baris prioritas (perubahan, baru, berkurang, dan galat terlebih dahulu).
+          Seluruh {batch.totalRows.toLocaleString('id-ID')} baris file &amp; {missingCount.toLocaleString('id-ID')} status berkurang diproses saat konfirmasi.
         </span>
-        <div className="flex flex-wrap gap-3">
-          <Button variant="outline" disabled={committing} onClick={() => setPreview(false)}>
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:flex-wrap sm:gap-3">
+          <SecondaryButton
+            disabled={committing}
+            onClick={() => setPreview(false)}
+            className="w-full sm:w-auto"
+          >
             Batalkan
-          </Button>
-          <Button
-            variant="primary"
+          </SecondaryButton>
+          <PrimaryButton
             disabled={!canCommit}
             loading={committing}
             onClick={() => void commitImport()}
+            className="w-full sm:w-auto"
           >
             {committing ? 'Menyimpan Transaksi...' : 'Konfirmasi & Terapkan Perubahan'}
-          </Button>
+          </PrimaryButton>
         </div>
       </div>
     </Modal>

@@ -1,6 +1,7 @@
+import { useEffect, useState } from 'react';
 import { SectionHeader as Section } from '@/components/shared/SectionHeader';
-import { Badge } from '@/components/ui/Badge';
-import { Button } from '@/components/ui/Button';
+import { StatusBadge } from '@/components/ui/Badge';
+import { Button, PrimaryButton } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { DataTable, TableHeader } from '@/components/ui/DataTable';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -21,6 +22,19 @@ export function ExcelImportPanel() {
     requestPreview,
   } = useWorkforce();
 
+  const [parseSeconds, setParseSeconds] = useState(0);
+
+  useEffect(() => {
+    if (!parsing) {
+      setParseSeconds(0);
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setParseSeconds((prev) => prev + 1);
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [parsing]);
+
   return (
     <div className="grid gap-6 xl:grid-cols-[1.7fr_1fr]">
       <Card className="p-6">
@@ -30,10 +44,7 @@ export function ExcelImportPanel() {
         />
 
         {importError && (
-          <div
-            role="alert"
-            className="mt-4 rounded-lg border border-toast-border bg-danger-soft px-4 py-3 text-xs text-danger"
-          >
+          <div role="alert" className="ds-alert-error mt-4">
             {importError}
           </div>
         )}
@@ -91,22 +102,37 @@ export function ExcelImportPanel() {
           </div>
         )}
 
+        {parsing && (
+          <div role="status" aria-live="polite" className="ds-alert-info mt-4 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-semibold text-primary">
+                Membaca file Excel &amp; mencocokkan NIP dengan database...
+              </span>
+              <span className="tabular-nums text-text-secondary">
+                Berjalan {parseSeconds} detik · Estimasi 2–5 detik
+              </span>
+            </div>
+            <div className="ds-progress-track">
+              <div className="ds-progress-indeterminate" />
+            </div>
+          </div>
+        )}
+
         <div className="mt-5 flex justify-end">
-          <Button
-            variant="primary"
+          <PrimaryButton
             disabled={!file}
             loading={parsing}
             onClick={() => void requestPreview()}
           >
             {parsing ? 'Menganalisis Perubahan...' : 'Upload & Preview Perubahan'}{' '}
             {!parsing && <Icon name="arrow" />}
-          </Button>
+          </PrimaryButton>
         </div>
       </Card>
 
       <div className="space-y-6">
         <Card className="p-6">
-          <h2 className="text-sm font-semibold">Deteksi Perubahan Otomatis</h2>
+          <h2 className="text-sm font-semibold text-text-primary">Deteksi Perubahan Otomatis</h2>
           <p className="mt-3 text-xs leading-6 text-text-secondary">
             Sistem membandingkan file Excel dengan database aktif berdasarkan <strong>NIP</strong>{' '}
             dan mengenali kolom: <strong>NIP</strong>, <strong>Nama Lengkap</strong>,{' '}
@@ -114,50 +140,52 @@ export function ExcelImportPanel() {
             <strong>Lokasi Kerja</strong>, <strong>Lokasi Kerja SOTK / Unit</strong>, serta{' '}
             <strong>Status Pegawai</strong>.
           </p>
-          <div className="mt-4 rounded-xl border border-info-border bg-surface-tint p-4 text-xs text-primary">
+          <div className="ds-alert-info mt-4">
             File yang identik (SHA-256 sama) tidak dapat dikomit dua kali untuk mencegah duplikasi.
           </div>
         </Card>
 
         <Card className="overflow-hidden">
-          <div className="border-b border-border p-6">
+          <div className="ds-card-header">
             <Section title="Riwayat Batch Impor" subtitle="Catatan batch impor di database" />
           </div>
           {!logs.length ? (
             <EmptyState message="Belum ada riwayat impor." />
           ) : (
-            <DataTable>
-              <thead className="bg-table-header text-xs text-text-secondary">
-                <tr>
-                  {['Batch / File', 'Hasil', 'Status'].map((h) => (
-                    <TableHeader key={h}>{h}</TableHeader>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {logs.map((l, i) => (
-                  <tr key={l.id || i} className="border-t border-border">
-                    <td>
-                      <p className="font-medium">{l.name}</p>
-                      <p className="text-xs text-text-secondary">{l.date}</p>
-                    </td>
-                    <td className="text-xs text-text-muted">
-                      {l.insertedRows ?? 0} tambah · {l.updatedRows ?? 0} ubah ·{' '}
-                      {l.failedRows ?? 0} galat
-                    </td>
-                    <td>
-                      <Badge tone={l.status === 'COMMITTED' ? 'green' : 'amber'}>
-                        {l.status === 'COMMITTED'
-                          ? 'Tersimpan'
-                          : l.status === 'PREVIEW'
-                            ? 'Pratinjau'
-                            : l.status}
-                      </Badge>
-                    </td>
+            <div className="ds-table-scroll">
+              <DataTable density="compact">
+                <thead>
+                  <tr>
+                    {['Batch / File', 'Hasil', 'Status'].map((h) => (
+                      <TableHeader key={h}>{h}</TableHeader>
+                    ))}
                   </tr>
-                ))}
-              </tbody>
-            </DataTable>
+                </thead>
+                <tbody>
+                  {logs.map((l, i) => (
+                    <tr key={l.id || i}>
+                      <td>
+                        <p className="font-semibold text-text-primary">{l.name}</p>
+                        <p className="text-xs text-text-secondary">{l.date}</p>
+                      </td>
+                      <td className="text-xs text-text-secondary tabular-nums">
+                        {l.insertedRows ?? 0} tambah · {l.updatedRows ?? 0} ubah ·{' '}
+                        {l.failedRows ?? 0} galat
+                      </td>
+                      <td>
+                        <StatusBadge tone={l.status === 'COMMITTED' ? 'green' : 'amber'}>
+                          {l.status === 'COMMITTED'
+                            ? 'Tersimpan'
+                            : l.status === 'PREVIEW'
+                              ? 'Pratinjau'
+                              : l.status}
+                        </StatusBadge>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </DataTable>
+            </div>
           )}
         </Card>
       </div>

@@ -310,5 +310,6 @@ export function useExternalPositions(
     activeCount: stats.active,
     activeYptCount: stats.yptActive,
     activeOtherCount: stats.otherActive,
+    exportExternal: exportCsv,
   };
 }

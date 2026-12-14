@@ -83,12 +83,18 @@ export function useEmployeeData(
   const [status, setStatus] = useState('Semua Status');
   const [job, setJob] = useState('Semua Jabatan');
   const [pagination, setPagination] = useState(1);
+  const [pageSize, setPageSizeState] = useState(10);
   const [meta, setMeta] = useState<ApiPaginationMeta>({
     page: 1,
     pageSize: 10,
     total: 0,
     totalPages: 1,
   });
+
+  const setPageSize = useCallback((nextSize: number) => {
+    setPageSizeState(nextSize);
+    setPagination(1);
+  }, []);
   const [options, setOptions] = useState<{
     units: string[];
     statuses: string[];
@@ -132,7 +138,7 @@ export function useEmployeeData(
 
     const params = new URLSearchParams();
     params.set('page', String(pagination));
-    params.set('pageSize', '10');
+    params.set('pageSize', String(pageSize));
     if (query.trim()) params.set('search', query.trim());
     if (unit && unit !== units[0]) params.set('unit', unit);
     if (status && status !== 'Semua Status') params.set('status', status);
@@ -154,7 +160,7 @@ export function useEmployeeData(
       });
 
     return () => controller.abort();
-  }, [enabled, pagination, query, unit, units, status, job, reloadTick]);
+  }, [enabled, pagination, pageSize, query, unit, units, status, job, reloadTick]);
 
   const addEmployee = async (input: Employee): Promise<AddEmployeeResult> => {
     try {
@@ -267,5 +273,7 @@ export function useEmployeeData(
     setJob,
     pagination,
     setPagination,
+    pageSize,
+    setPageSize,
   };
 }

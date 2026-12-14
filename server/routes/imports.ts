@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { and, desc, eq, inArray } from 'drizzle-orm';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import * as XLSX from 'xlsx';
 import { z } from 'zod';
@@ -99,7 +99,37 @@ function pickCell(record: Record<string, unknown>, candidates: string[]): string
 }
 
 function normCompare(val: string | null | undefined): string {
-  return (val || '').trim().replace(/\s+/g, ' ').toUpperCase();
+  return (val || '')
+    .trim()
+    .replace(/,\s*/g, ' ')
+    .replace(/\s+/g, ' ')
+    .toUpperCase();
+}
+
+const NIP_HEADERS = ['NIP', 'NO PEGAWAI', 'NOMOR INDUK PEGAWAI'];
+const NAME_HEADERS = ['NAMA', 'NAMA LENGKAP', 'NAMA PEGAWAI'];
+
+function extractRowsUsingDetectedHeader(worksheet: XLSX.WorkSheet): Record<string, unknown>[] {
+  const matrix = XLSX.utils.sheet_to_json<unknown[]>(worksheet, {
+    header: 1,
+    defval: '',
+    raw: false,
+  });
+  let headerRowIndex = 0;
+  for (let i = 0; i < Math.min(15, matrix.length); i += 1) {
+    const cells = (matrix[i] || []).map((c) => normalizeHeader(String(c ?? '')));
+    const hasNip = cells.some((h) => NIP_HEADERS.includes(h));
+    const hasName = cells.some((h) => NAME_HEADERS.includes(h));
+    if (hasNip && hasName) {
+      headerRowIndex = i;
+      break;
+    }
+  }
+  return XLSX.utils.sheet_to_json<Record<string, unknown>>(worksheet, {
+    range: headerRowIndex,
+    defval: '',
+    raw: false,
+  });
 }
 
 export async function handleImportsRoute(
@@ -194,10 +224,7 @@ export async function handleImportsRoute(
     }
 
     const worksheet = workbook.Sheets[firstSheetName]!;
-    const rawObjects = XLSX.utils.sheet_to_json<Record<string, unknown>>(worksheet, {
-      defval: '',
-      raw: false,
-    });
+    const rawObjects = extractRowsUsingDetectedHeader(worksheet);
 
     if (rawObjects.length === 0) {
       throw new HttpError(400, 'Worksheet Excel kosong (tidak ada baris data).', 'EMPTY_SHEET');
@@ -229,14 +256,21 @@ export async function handleImportsRoute(
         fallbackUnit: session.user.unitCode || 'REKTORAT',
       });
 
+      const rawStructuralPosition = pickCell(raw, [
+        'JABATAN',
+        'JABATAN STRUKTURAL',
+        'SOTK',
+        'NAMA POSISI',
+      ]);
       const structuralPosition =
-        pickCell(raw, ['JABATAN', 'JABATAN STRUKTURAL', 'SOTK', 'NAMA POSISI']) ||
-        '—';
+        rawStructuralPosition && rawStructuralPosition !== '-' && rawStructuralPosition !== '—'
+          ? rawStructuralPosition
+          : '';
 
       return {
         rowNumber: idx + 2,
-        nip: pickCell(raw, ['NIP', 'NO PEGAWAI', 'NOMOR INDUK PEGAWAI']),
-        name: pickCell(raw, ['NAMA', 'NAMA LENGKAP', 'NAMA PEGAWAI']),
+        nip: pickCell(raw, NIP_HEADERS),
+        name: pickCell(raw, NAME_HEADERS),
         unitCode,
         structuralPosition,
         functionalLevel: pickCell(raw, ['FUNGSIONAL', 'JABATAN FUNGSIONAL', 'KELP FUNGSIONAL']),
@@ -309,56 +343,67 @@ export async function handleImportsRoute(
 
       const existing = dbByNip.get(row.nip);
       if (!existing) {
-        return {
+        const normalizedNew = {
           ...row,
+          structuralPosition: row.structuralPosition || '—',
+        };
+        return {
+          ...normalizedNew,
           validationStatus: 'NEW' as DiffStatus,
           errorMessage: null,
           previousSummary: 'Belum terdaftar di database',
-          newSummary: `${row.structuralPosition} · ${row.unitCode}`,
+          newSummary: `${normalizedNew.structuralPosition} · ${normalizedNew.unitCode}`,
           changes: ['Pegawai baru'],
         };
       }
 
+      // Jangan timpa jabatan struktural / fungsional yang sudah ada dengan kosong ('—') jika sel di Excel kosong
+      const effectiveRow: ParsedExcelRow = {
+        ...row,
+        structuralPosition: row.structuralPosition || existing.structuralPosition || '—',
+        functionalLevel: row.functionalLevel || existing.functionalLevel || '',
+      };
+
       // Bandingkan field utama untuk mendeteksi perubahan jabatan/unit/lokasi/status
       const posChanged =
-        normCompare(existing.structuralPosition) !== normCompare(row.structuralPosition) ||
-        normCompare(existing.unitCode) !== normCompare(row.unitCode) ||
-        normCompare(existing.functionalLevel) !== normCompare(row.functionalLevel);
+        normCompare(existing.structuralPosition) !== normCompare(effectiveRow.structuralPosition) ||
+        normCompare(existing.unitCode) !== normCompare(effectiveRow.unitCode) ||
+        normCompare(existing.functionalLevel) !== normCompare(effectiveRow.functionalLevel);
 
       const dataChanged =
-        normCompare(existing.name) !== normCompare(row.name) ||
-        normCompare(existing.workLocation) !== normCompare(row.workLocation) ||
-        normCompare(existing.statusName) !== normCompare(row.statusName) ||
+        normCompare(existing.name) !== normCompare(effectiveRow.name) ||
+        normCompare(existing.workLocation) !== normCompare(effectiveRow.workLocation) ||
+        normCompare(existing.statusName) !== normCompare(effectiveRow.statusName) ||
         !existing.isActive;
 
       const diffParts: string[] = [];
       const prevParts: string[] = [];
       const nextParts: string[] = [];
 
-      if (normCompare(existing.structuralPosition) !== normCompare(row.structuralPosition)) {
+      if (normCompare(existing.structuralPosition) !== normCompare(effectiveRow.structuralPosition)) {
         diffParts.push('Jabatan struktural');
         prevParts.push(existing.structuralPosition || '—');
-        nextParts.push(row.structuralPosition || '—');
+        nextParts.push(effectiveRow.structuralPosition || '—');
       }
-      if (normCompare(existing.unitCode) !== normCompare(row.unitCode)) {
+      if (normCompare(existing.unitCode) !== normCompare(effectiveRow.unitCode)) {
         diffParts.push('Unit kerja');
         prevParts.push(existing.unitCode);
-        nextParts.push(row.unitCode);
+        nextParts.push(effectiveRow.unitCode);
       }
-      if (normCompare(existing.functionalLevel) !== normCompare(row.functionalLevel)) {
+      if (normCompare(existing.functionalLevel) !== normCompare(effectiveRow.functionalLevel)) {
         diffParts.push('Fungsional');
         prevParts.push(existing.functionalLevel || '—');
-        nextParts.push(row.functionalLevel || '—');
+        nextParts.push(effectiveRow.functionalLevel || '—');
       }
-      if (normCompare(existing.workLocation) !== normCompare(row.workLocation)) {
+      if (normCompare(existing.workLocation) !== normCompare(effectiveRow.workLocation)) {
         diffParts.push('Lokasi kerja');
         prevParts.push(existing.workLocation || '—');
-        nextParts.push(row.workLocation || '—');
+        nextParts.push(effectiveRow.workLocation || '—');
       }
-      if (normCompare(existing.statusName) !== normCompare(row.statusName)) {
+      if (normCompare(existing.statusName) !== normCompare(effectiveRow.statusName)) {
         diffParts.push('Status pegawai');
         prevParts.push(existing.statusName);
-        nextParts.push(row.statusName);
+        nextParts.push(effectiveRow.statusName);
       }
       if (!existing.isActive) {
         diffParts.push('Aktif kembali');
@@ -368,7 +413,7 @@ export async function handleImportsRoute(
 
       if (posChanged) {
         return {
-          ...row,
+          ...effectiveRow,
           validationStatus: 'POSITION_CHANGED' as DiffStatus,
           errorMessage: `Berubah: ${diffParts.join(', ')}`,
           previousSummary: prevParts.join(' | '),
@@ -379,7 +424,7 @@ export async function handleImportsRoute(
 
       if (dataChanged) {
         return {
-          ...row,
+          ...effectiveRow,
           validationStatus: 'DATA_UPDATED' as DiffStatus,
           errorMessage: `Diperbarui: ${diffParts.join(', ')}`,
           previousSummary: prevParts.join(' | '),
@@ -389,7 +434,7 @@ export async function handleImportsRoute(
       }
 
       return {
-        ...row,
+        ...effectiveRow,
         validationStatus: 'UNCHANGED' as DiffStatus,
         errorMessage: null,
         previousSummary: `${existing.structuralPosition} · ${existing.unitCode}`,
@@ -487,14 +532,29 @@ export async function handleImportsRoute(
       return createdBatch;
     });
 
-    // Prioritaskan menampilkan baris yang berubah / baru / hilang / error di preview
-    const priorityRows = [
-      ...allEvaluated.filter((r) => r.validationStatus === 'NEW'),
-      ...allEvaluated.filter((r) => r.validationStatus === 'POSITION_CHANGED'),
-      ...allEvaluated.filter((r) => r.validationStatus === 'DATA_UPDATED'),
-      ...allEvaluated.filter((r) => r.validationStatus === 'MISSING_IN_FILE'),
-      ...allEvaluated.filter((r) => r.validationStatus === 'INVALID' || r.validationStatus === 'DUPLICATE'),
-      ...allEvaluated.filter((r) => r.validationStatus === 'UNCHANGED'),
+    // Sertakan sampel lengkap per kategori agar setiap tab filter di Preview selalu terisi
+    const missingRows = allEvaluated.filter((r) => r.validationStatus === 'MISSING_IN_FILE');
+    const errorRows = allEvaluated.filter(
+      (r) => r.validationStatus === 'INVALID' || r.validationStatus === 'DUPLICATE',
+    );
+    const posChangedRows = allEvaluated
+      .filter((r) => r.validationStatus === 'POSITION_CHANGED')
+      .slice(0, 600);
+    const dataUpdatedRows = allEvaluated
+      .filter((r) => r.validationStatus === 'DATA_UPDATED')
+      .slice(0, 500);
+    const newRows = allEvaluated.filter((r) => r.validationStatus === 'NEW').slice(0, 500);
+    const unchangedRows = allEvaluated
+      .filter((r) => r.validationStatus === 'UNCHANGED')
+      .slice(0, 300);
+
+    const balancedPreviewRows = [
+      ...missingRows,
+      ...errorRows,
+      ...posChangedRows,
+      ...dataUpdatedRows,
+      ...newRows,
+      ...unchangedRows,
     ];
 
     sendJson(res, 200, {
@@ -509,10 +569,8 @@ export async function handleImportsRoute(
         invalidRows: summaryCounts.invalidCount,
         ...summaryCounts,
       },
-      previewRows: priorityRows.slice(0, 300),
-      errors: allEvaluated
-        .filter((r) => r.validationStatus === 'INVALID' || r.validationStatus === 'DUPLICATE')
-        .slice(0, 200),
+      previewRows: balancedPreviewRows,
+      errors: errorRows.slice(0, 200),
     });
     return;
   }
@@ -578,24 +636,55 @@ export async function handleImportsRoute(
       const unitCache = new Map<string, number>();
       const statusCache = new Map<string, number>();
 
-      const getUnitId = async (code: string) => {
-        if (unitCache.has(code)) return unitCache.get(code)!;
-        const unit = await ensureOrganizationalUnit(tx, code);
-        unitCache.set(code, unit.id);
-        return unit.id;
-      };
+      const uniqueUnits = new Set<string>();
+      const uniqueStatuses = new Set<string>();
+      for (const rec of records) {
+        const st = rec.validationStatus as DiffStatus;
+        if (st === 'INVALID' || st === 'DUPLICATE' || st === 'UNCHANGED') continue;
+        const d = rec.rawPayload as Record<string, unknown>;
+        const u = String(d.unitCode || '').trim().toUpperCase();
+        const s = String(d.statusName || 'TPA PEGAWAI TETAP').trim();
+        if (u) uniqueUnits.add(u);
+        if (s) uniqueStatuses.add(s);
+      }
+      if (payload.deactivateMissing) {
+        uniqueStatuses.add('Nonaktif');
+      }
 
-      const getStatusId = async (name: string) => {
-        if (statusCache.has(name)) return statusCache.get(name)!;
-        const status = await ensureEmployeeStatus(tx, name);
-        statusCache.set(name, status.id);
-        return status.id;
-      };
+      for (const uCode of uniqueUnits) {
+        const unit = await ensureOrganizationalUnit(tx, uCode);
+        unitCache.set(uCode, unit.id);
+      }
+      for (const sName of uniqueStatuses) {
+        const status = await ensureEmployeeStatus(tx, sName);
+        statusCache.set(sName, status.id);
+      }
 
       let insertedCount = 0;
       let updatedCount = 0;
       let deactivatedCount = 0;
       let skippedCount = 0;
+
+      interface PendingUpdateRow {
+        id: string;
+        name: string;
+        unitId: number;
+        unitCode: string;
+        structuralPosition: string;
+        functionalLevel: string;
+        workLocation: string;
+        statusId: number;
+        statusName: string;
+        level1: string;
+        level2: string;
+        level3: string;
+        isActive: boolean;
+      }
+
+      const pendingUpdates: PendingUpdateRow[] = [];
+      const pendingNewEmployees: Array<typeof schema.employees.$inferInsert> = [];
+      const pendingMissingEmps: Array<typeof existingRows[number]> = [];
+      const historyPayloads: Array<typeof schema.employeeHistory.$inferInsert> = [];
 
       for (const rec of records) {
         const statusType = rec.validationStatus as DiffStatus;
@@ -619,61 +708,7 @@ export async function handleImportsRoute(
             continue;
           }
           assertRecordUnitAllowed(session, emp.unitCode);
-          const now = new Date();
-          const inactiveStatusId = await getStatusId('Nonaktif');
-
-          const activeAssignments = await tx
-            .select({
-              formationId: schema.formationAssignments.formationId,
-              formationCode: schema.formations.code,
-              sotkTitle: schema.formations.sotkTitle,
-            })
-            .from(schema.formationAssignments)
-            .innerJoin(
-              schema.formations,
-              eq(schema.formationAssignments.formationId, schema.formations.id),
-            )
-            .where(eq(schema.formationAssignments.employeeId, emp.id));
-
-          for (const fa of activeAssignments) {
-            await tx
-              .update(schema.formationAssignments)
-              .set({ employeeId: null, updatedAt: now })
-              .where(eq(schema.formationAssignments.formationId, fa.formationId));
-
-            await tx.insert(schema.positionHistory).values({
-              formationId: fa.formationId,
-              employeeId: emp.id,
-              employeeNip: emp.nip,
-              employeeName: emp.name,
-              action: 'VACATE',
-              previousEmployeeName: emp.name,
-              note: `Dikosongkan otomatis karena pegawai tidak tercantum pada sinkronisasi ${batch.batchCode}.`,
-              actorUserId: session.user.id,
-            });
-          }
-
-          await tx
-            .update(schema.employees)
-            .set({
-              isActive: false,
-              deletedAt: now,
-              statusId: inactiveStatusId,
-              statusName: 'Nonaktif',
-              updatedAt: now,
-            })
-            .where(eq(schema.employees.id, emp.id));
-
-          await tx.insert(schema.employeeHistory).values({
-            employeeId: emp.id,
-            changeType: 'DEACTIVATED',
-            oldValue: { isActive: true, statusName: emp.statusName },
-            newValue: { isActive: false, statusName: 'Nonaktif' },
-            description: `Dinonaktifkan melalui sinkronisasi Excel (${batch.filename}) karena sudah tidak tercantum di data terbaru.`,
-            actorUserId: session.user.id,
-            actorEmail: session.user.email,
-          });
-          deactivatedCount += 1;
+          pendingMissingEmps.push(emp);
           continue;
         }
 
@@ -689,31 +724,28 @@ export async function handleImportsRoute(
           }
           assertRecordUnitAllowed(session, unitCode);
           const statusName = String(data.statusName || 'TPA PEGAWAI TETAP').trim();
-          const [unitId, statusId] = await Promise.all([
-            getUnitId(unitCode),
-            getStatusId(statusName),
-          ]);
-          const now = new Date();
+          const unitId = unitCache.get(unitCode)!;
+          const statusId = statusCache.get(statusName)!;
+          const nextStructuralPosition = String(
+            data.structuralPosition || emp.structuralPosition || '—',
+          ).trim();
+          const nextWorkLocation = String(data.workLocation || unitCode).trim();
 
-          await tx
-            .update(schema.employees)
-            .set({
-              name: String(data.name || emp.name).trim(),
-              unitId,
-              unitCode,
-              structuralPosition: String(data.structuralPosition || '—').trim(),
-              functionalLevel: String(data.functionalLevel || '').trim(),
-              workLocation: String(data.workLocation || unitCode).trim(),
-              statusId,
-              statusName,
-              level1: String(data.level1 || emp.level1).trim(),
-              level2: String(data.level2 || unitCode).trim(),
-              level3: String(data.level3 || emp.level3).trim(),
-              isActive: statusName.toUpperCase() !== 'NONAKTIF',
-              deletedAt: null,
-              updatedAt: now,
-            })
-            .where(eq(schema.employees.id, emp.id));
+          pendingUpdates.push({
+            id: emp.id,
+            name: String(data.name || emp.name).trim(),
+            unitId,
+            unitCode,
+            structuralPosition: nextStructuralPosition,
+            functionalLevel: String(data.functionalLevel || '').trim(),
+            workLocation: nextWorkLocation,
+            statusId,
+            statusName,
+            level1: String(data.level1 || emp.level1).trim(),
+            level2: String(data.level2 || unitCode).trim(),
+            level3: String(data.level3 || emp.level3).trim(),
+            isActive: statusName.toUpperCase() !== 'NONAKTIF',
+          });
 
           const prevSummary = String(data.previousSummary || '');
           const nextSummary = String(data.newSummary || '');
@@ -726,7 +758,7 @@ export async function handleImportsRoute(
                 ? 'STATUS_CHANGED'
                 : 'UPDATED';
 
-          await tx.insert(schema.employeeHistory).values({
+          historyPayloads.push({
             employeeId: emp.id,
             changeType,
             oldValue: {
@@ -736,9 +768,9 @@ export async function handleImportsRoute(
               statusName: emp.statusName,
             },
             newValue: {
-              structuralPosition: String(data.structuralPosition || '—').trim(),
+              structuralPosition: nextStructuralPosition,
               unitCode,
-              workLocation: String(data.workLocation || unitCode).trim(),
+              workLocation: nextWorkLocation,
               statusName,
             },
             description: `Diperbarui melalui impor ${batch.filename}: ${prevSummary} → ${nextSummary}.`,
@@ -752,46 +784,160 @@ export async function handleImportsRoute(
         if (statusType === 'NEW') {
           assertRecordUnitAllowed(session, unitCode);
           const statusName = String(data.statusName || 'TPA PEGAWAI TETAP').trim();
-          const [unitId, statusId] = await Promise.all([
-            getUnitId(unitCode),
-            getStatusId(statusName),
-          ]);
+          const unitId = unitCache.get(unitCode)!;
+          const statusId = statusCache.get(statusName)!;
 
-          const inserted = await tx
-            .insert(schema.employees)
-            .values({
-              nip,
-              name: String(data.name || '').trim(),
-              unitId,
-              unitCode,
-              structuralPosition: String(data.structuralPosition || '—').trim(),
-              functionalLevel: String(data.functionalLevel || '').trim(),
-              workLocation: String(data.workLocation || unitCode).trim(),
-              statusId,
-              statusName,
-              level1: String(data.level1 || 'Rektorat').trim(),
-              level2: String(data.level2 || unitCode).trim(),
-              level3: String(data.level3 || '—').trim(),
-              isActive: statusName.toUpperCase() !== 'NONAKTIF',
-            })
-            .returning();
+          pendingNewEmployees.push({
+            nip,
+            name: String(data.name || '').trim(),
+            unitId,
+            unitCode,
+            structuralPosition: String(data.structuralPosition || '—').trim(),
+            functionalLevel: String(data.functionalLevel || '').trim(),
+            workLocation: String(data.workLocation || unitCode).trim(),
+            statusId,
+            statusName,
+            level1: String(data.level1 || 'Rektorat').trim(),
+            level2: String(data.level2 || unitCode).trim(),
+            level3: String(data.level3 || '—').trim(),
+            isActive: statusName.toUpperCase() !== 'NONAKTIF',
+          });
+        }
+      }
 
-          await tx.insert(schema.employeeHistory).values({
-            employeeId: inserted[0]!.id,
+      // 1. Proses pegawai yang dinonaktifkan (MISSING_IN_FILE) secara bulk
+      if (pendingMissingEmps.length > 0) {
+        const now = new Date();
+        const inactiveStatusId = statusCache.get('Nonaktif')!;
+        const missingIds = pendingMissingEmps.map((e) => e.id);
+
+        const activeAssignments = await tx
+          .select({
+            formationId: schema.formationAssignments.formationId,
+            employeeId: schema.formationAssignments.employeeId,
+          })
+          .from(schema.formationAssignments)
+          .where(inArray(schema.formationAssignments.employeeId, missingIds));
+
+        if (activeAssignments.length > 0) {
+          const empLookup = new Map(pendingMissingEmps.map((e) => [e.id, e]));
+          const formationIds = activeAssignments.map((a) => a.formationId);
+          await tx
+            .update(schema.formationAssignments)
+            .set({ employeeId: null, updatedAt: now })
+            .where(inArray(schema.formationAssignments.formationId, formationIds));
+
+          await tx.insert(schema.positionHistory).values(
+            activeAssignments.map((a) => {
+              const owner = a.employeeId ? empLookup.get(a.employeeId) : undefined;
+              return {
+                formationId: a.formationId,
+                employeeId: owner?.id ?? null,
+                employeeNip: owner?.nip ?? null,
+                employeeName: owner?.name ?? null,
+                action: 'VACATE',
+                previousEmployeeName: owner?.name ?? null,
+                note: `Dikosongkan otomatis karena pegawai tidak tercantum pada sinkronisasi ${batch.batchCode}.`,
+                actorUserId: session.user.id,
+              };
+            }),
+          );
+        }
+
+        await tx
+          .update(schema.employees)
+          .set({
+            isActive: false,
+            deletedAt: now,
+            statusId: inactiveStatusId,
+            statusName: 'Nonaktif',
+            updatedAt: now,
+          })
+          .where(inArray(schema.employees.id, missingIds));
+
+        for (const emp of pendingMissingEmps) {
+          historyPayloads.push({
+            employeeId: emp.id,
+            changeType: 'DEACTIVATED',
+            oldValue: { isActive: true, statusName: emp.statusName },
+            newValue: { isActive: false, statusName: 'Nonaktif' },
+            description: `Dinonaktifkan melalui sinkronisasi Excel (${batch.filename}) karena sudah tidak tercantum di data terbaru.`,
+            actorUserId: session.user.id,
+            actorEmail: session.user.email,
+          });
+        }
+        deactivatedCount = pendingMissingEmps.length;
+      }
+
+      // 2. Bulk UPDATE pegawai yang berubah dalam chunk 150 baris per kueri SQL
+      for (let i = 0; i < pendingUpdates.length; i += 150) {
+        const chunk = pendingUpdates.slice(i, i + 150);
+        const valueTuples = chunk.map(
+          (u) =>
+            sql`(${u.id}::uuid, ${u.name}::text, ${u.unitId}::int, ${u.unitCode}::text, ${u.structuralPosition}::text, ${u.functionalLevel}::text, ${u.workLocation}::text, ${u.statusId}::int, ${u.statusName}::text, ${u.level1}::text, ${u.level2}::text, ${u.level3}::text, ${u.isActive}::boolean)`,
+        );
+        await tx.execute(sql`
+          UPDATE employees AS e
+          SET
+            name = v.name,
+            unit_id = v.unit_id,
+            unit_code = v.unit_code,
+            structural_position = v.structural_position,
+            functional_level = v.functional_level,
+            work_location = v.work_location,
+            status_id = v.status_id,
+            status_name = v.status_name,
+            level_1 = v.level_1,
+            level_2 = v.level_2,
+            level_3 = v.level_3,
+            is_active = v.is_active,
+            deleted_at = NULL,
+            updated_at = NOW()
+          FROM (VALUES ${sql.join(valueTuples, sql`, `)}) AS v(
+            id, name, unit_id, unit_code, structural_position, functional_level, work_location,
+            status_id, status_name, level_1, level_2, level_3, is_active
+          )
+          WHERE e.id = v.id
+        `);
+      }
+
+      // 3. Bulk INSERT pegawai baru dalam chunk 300 baris per kueri SQL
+      for (let i = 0; i < pendingNewEmployees.length; i += 300) {
+        const chunk = pendingNewEmployees.slice(i, i + 300);
+        const insertedChunk = await tx
+          .insert(schema.employees)
+          .values(chunk)
+          .returning({
+            id: schema.employees.id,
+            nip: schema.employees.nip,
+            name: schema.employees.name,
+            unitCode: schema.employees.unitCode,
+            structuralPosition: schema.employees.structuralPosition,
+          });
+
+        for (const emp of insertedChunk) {
+          historyPayloads.push({
+            employeeId: emp.id,
             changeType: 'IMPORTED',
             oldValue: null,
             newValue: {
-              nip,
-              name: inserted[0]!.name,
-              unitCode,
-              structuralPosition: inserted[0]!.structuralPosition,
+              nip: emp.nip,
+              name: emp.name,
+              unitCode: emp.unitCode,
+              structuralPosition: emp.structuralPosition,
             },
             description: `Pegawai baru ditambahkan melalui impor ${batch.filename}.`,
             actorUserId: session.user.id,
             actorEmail: session.user.email,
           });
-          insertedCount += 1;
         }
+        insertedCount += insertedChunk.length;
+      }
+
+      // 4. Bulk INSERT seluruh riwayat perubahan dalam chunk 400 baris
+      for (let i = 0; i < historyPayloads.length; i += 400) {
+        const chunk = historyPayloads.slice(i, i + 400);
+        await tx.insert(schema.employeeHistory).values(chunk);
       }
 
       const now = new Date();

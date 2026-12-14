@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Badge } from '@/components/ui/Badge';
-import { Button } from '@/components/ui/Button';
+import { StatusBadge } from '@/components/ui/Badge';
+import { Button, PrimaryButton } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { DataTable, TableHeader } from '@/components/ui/DataTable';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { FormField } from '@/components/ui/FormField';
+import { Icon } from '@/components/ui/Icon';
 import { Input } from '@/components/ui/Input';
 import { LoadingState } from '@/components/ui/LoadingState';
 import { Modal } from '@/components/ui/Modal';
@@ -111,20 +113,21 @@ export function UserManagementPanel() {
 
   return (
     <Card className="overflow-hidden">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3">
+      <div className="ds-card-header">
         <div>
-          <h2 className="text-sm font-semibold">Manajemen Pengguna & Hak Akses (RBAC)</h2>
+          <h2 className="text-sm font-semibold text-text-primary">Manajemen Pengguna & Hak Akses (RBAC)</h2>
           <p className="text-xs text-text-secondary">
             Kelola akun pengelola, role, serta pembatasan unit kerja Operator.
           </p>
         </div>
-        <Button variant="primary" size="sm" onClick={() => setAddOpen(true)}>
+        <PrimaryButton size="sm" onClick={() => setAddOpen(true)}>
+          <Icon name="plus" className="h-4! w-4!" />
           Tambah Pengguna
-        </Button>
+        </PrimaryButton>
       </div>
 
       {error && (
-        <div role="alert" className="m-4 rounded-lg border border-toast-border bg-danger-soft px-4 py-3 text-xs text-danger">
+        <div role="alert" className="ds-alert-error m-4">
           {error}
         </div>
       )}
@@ -134,31 +137,32 @@ export function UserManagementPanel() {
       ) : users.length === 0 ? (
         <EmptyState message="Belum ada pengguna terdaftar." />
       ) : (
-        <div className="overflow-x-auto">
-          <DataTable density="compact">
-            <thead className="bg-table-header text-[11px] text-text-muted">
+        <div className="ds-table-scroll">
+          <DataTable density="compact" className="min-w-[820px]">
+            <thead>
               <tr>
-                {['Nama', 'Email', 'NIP', 'Role', 'Unit', 'Status', 'Aksi'].map((h) => (
-                  <TableHeader key={h} className="whitespace-nowrap py-2.5 font-semibold">
+                {['No', 'Nama', 'Email', 'NIP', 'Role', 'Unit', 'Status', 'Aksi'].map((h, i) => (
+                  <TableHeader key={h} className={i === 0 ? 'w-11 pl-4! text-center' : ''}>
                     {h}
                   </TableHeader>
                 ))}
               </tr>
             </thead>
             <tbody>
-              {users.map((u) => (
-                <tr key={u.id} className="border-t border-border hover:bg-surface-warm">
-                  <td className="font-medium">{u.name}</td>
-                  <td className="text-xs text-text-muted">{u.email}</td>
-                  <td className="text-xs">{u.nip || '—'}</td>
+              {users.map((u, idx) => (
+                <tr key={u.id}>
+                  <td className="pl-4! text-center text-text-secondary tabular-nums">{idx + 1}</td>
+                  <td className="font-semibold text-text-primary">{u.name}</td>
+                  <td className="text-text-secondary">{u.email}</td>
+                  <td className="tabular-nums text-text-secondary">{u.nip || '—'}</td>
                   <td>
-                    <Badge tone="primary">{u.roleName}</Badge>
+                    <StatusBadge tone="primary">{u.roleName}</StatusBadge>
                   </td>
-                  <td className="text-xs">{u.unitCode || 'Semua Unit'}</td>
+                  <td className="text-text-secondary">{u.unitCode || 'Semua Unit'}</td>
                   <td>
-                    <Badge tone={u.isActive ? 'green' : 'gray'}>
+                    <StatusBadge tone={u.isActive ? 'green' : 'gray'}>
                       {u.isActive ? 'Aktif' : 'Nonaktif'}
-                    </Badge>
+                    </StatusBadge>
                   </td>
                   <td>
                     <Button
@@ -180,33 +184,21 @@ export function UserManagementPanel() {
         <Modal title="Tambah Akun Pengguna" onClose={() => !submitting && setAddOpen(false)}>
           <form onSubmit={handleCreateUser} className="space-y-4">
             {formError && (
-              <div role="alert" className="rounded-lg border border-toast-border bg-danger-soft px-3 py-2 text-xs text-danger">
+              <div role="alert" className="ds-alert-error">
                 {formError}
               </div>
             )}
             <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <label className="mb-1 block text-xs font-medium text-text-secondary" htmlFor="u-name">
-                  Nama Lengkap
-                </label>
+              <FormField label="Nama Lengkap" htmlFor="u-name">
                 <Input id="u-name" required value={name} onChange={(e) => setName(e.target.value)} />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-text-secondary" htmlFor="u-email">
-                  Email
-                </label>
+              </FormField>
+              <FormField label="Email" htmlFor="u-email">
                 <Input id="u-email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-text-secondary" htmlFor="u-nip">
-                  NIP (Opsional)
-                </label>
+              </FormField>
+              <FormField label="NIP (Opsional)" htmlFor="u-nip">
                 <Input id="u-nip" value={nip} onChange={(e) => setNip(e.target.value)} />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-text-secondary" htmlFor="u-role">
-                  Role
-                </label>
+              </FormField>
+              <FormField label="Role" htmlFor="u-role">
                 <Select
                   id="u-role"
                   label="Role"
@@ -214,12 +206,9 @@ export function UserManagementPanel() {
                   onChange={(val) => setRoleCode(val as typeof roleCode)}
                   options={ROLE_OPTIONS}
                 />
-              </div>
+              </FormField>
               {roleCode === 'operator' && (
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-text-secondary" htmlFor="u-unit">
-                    Batasan Unit Kerja (Operator)
-                  </label>
+                <FormField label="Batasan Unit Kerja (Operator)" htmlFor="u-unit">
                   <Select
                     id="u-unit"
                     label="Unit"
@@ -230,12 +219,13 @@ export function UserManagementPanel() {
                       ...SOTK_UNITS.map((u) => ({ value: u, label: u })),
                     ]}
                   />
-                </div>
+                </FormField>
               )}
-              <div className="sm:col-span-2">
-                <label className="mb-1 block text-xs font-medium text-text-secondary" htmlFor="u-pass">
-                  Kata Sandi (min. 10 karakter, huruf & angka)
-                </label>
+              <FormField
+                label="Kata Sandi (min. 10 karakter, huruf & angka)"
+                htmlFor="u-pass"
+                className="sm:col-span-2"
+              >
                 <Input
                   id="u-pass"
                   type="password"
@@ -244,7 +234,7 @@ export function UserManagementPanel() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                 />
-              </div>
+              </FormField>
             </div>
             <div className="flex justify-end gap-2 border-t border-border pt-3">
               <Button variant="outline" onClick={() => setAddOpen(false)} disabled={submitting}>

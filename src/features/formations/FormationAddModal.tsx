@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
-import { Button } from '@/components/ui/Button';
+import { PrimaryButton, SecondaryButton } from '@/components/ui/Button';
+import { FormField } from '@/components/ui/FormField';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
 import { Select } from '@/components/ui/Select';
@@ -74,24 +75,18 @@ export function FormationAddModal({
   return (
     <Modal title="Tambah Formasi Dinamis (SOTK 0337)" onClose={() => !submitting && onClose()}>
       <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="rounded-xl border border-info-border bg-surface-tint px-4 py-3 text-xs text-primary">
+        <div className="ds-alert-info">
           Penambahan formasi hanya berlaku untuk posisi dinamis:{' '}
           <strong>Kaprodi, Sekprodi, Ketua KK, dan unit CoE</strong>.
         </div>
 
         {error && (
-          <div
-            role="alert"
-            className="rounded-lg border border-toast-border bg-danger-soft px-3.5 py-2.5 text-xs text-danger"
-          >
+          <div role="alert" className="ds-alert-error">
             {error}
           </div>
         )}
 
-        <div>
-          <label className="mb-1 block text-xs font-medium text-text-secondary" htmlFor="dyn-template">
-            Template Kelompok Posisi
-          </label>
+        <FormField label="Template Kelompok Posisi" htmlFor="dyn-template">
           <Select
             id="dyn-template"
             label="Template kelompok posisi"
@@ -103,13 +98,10 @@ export function FormationAddModal({
             }}
             options={DYNAMIC_POSITION_TEMPLATES.map((t) => ({ value: t.name, label: t.label }))}
           />
-        </div>
+        </FormField>
 
         <div className="grid gap-3 sm:grid-cols-2">
-          <div>
-            <label className="mb-1 block text-xs font-medium text-text-secondary" htmlFor="dyn-unit">
-              Unit Organisasi
-            </label>
+          <FormField label="Unit Organisasi" htmlFor="dyn-unit">
             <Select
               id="dyn-unit"
               label="Unit organisasi"
@@ -118,19 +110,13 @@ export function FormationAddModal({
               onChange={setNewUnitCode}
               options={scopedUnit ? [scopedUnit] : [...FORMATION_FACULTIES]}
             />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-text-secondary">
-              Level Posisi
-            </label>
-            <Input value={newLevel} disabled readOnly />
-          </div>
+          </FormField>
+          <FormField label="Level Posisi" htmlFor="dyn-level">
+            <Input id="dyn-level" value={newLevel} disabled readOnly />
+          </FormField>
         </div>
 
-        <div>
-          <label className="mb-1 block text-xs font-medium text-text-secondary" htmlFor="dyn-loc">
-            Lokasi Kerja 0337 (Nama Prodi / KK / CoE)
-          </label>
+        <FormField label="Lokasi Kerja 0337 (Nama Prodi / KK / CoE)" htmlFor="dyn-loc">
           <Input
             id="dyn-loc"
             required
@@ -139,12 +125,9 @@ export function FormationAddModal({
             onChange={(e) => setNewLocation(e.target.value)}
             placeholder={currentTemplate.placeholder}
           />
-        </div>
+        </FormField>
 
-        <div>
-          <label className="mb-1 block text-xs font-medium text-text-secondary" htmlFor="dyn-sotk">
-            Nama Lengkap Jabatan SOTK (Opsional)
-          </label>
+        <FormField label="Nama Lengkap Jabatan SOTK (Opsional)" htmlFor="dyn-sotk">
           <Input
             id="dyn-sotk"
             disabled={submitting}
@@ -152,7 +135,7 @@ export function FormationAddModal({
             onChange={(e) => setNewSotkTitle(e.target.value)}
             placeholder={`${newGroup} ${newLocation || '...'}`}
           />
-        </div>
+        </FormField>
 
         <EmployeeSearch
           label="Penempatan Pegawai Awal (Opsional)"
@@ -162,12 +145,12 @@ export function FormationAddModal({
         />
 
         <div className="flex justify-end gap-3 border-t border-border pt-4">
-          <Button variant="outline" disabled={submitting} onClick={onClose}>
+          <SecondaryButton disabled={submitting} onClick={onClose}>
             Batal
-          </Button>
-          <Button variant="primary" type="submit" loading={submitting}>
+          </SecondaryButton>
+          <PrimaryButton type="submit" loading={submitting}>
             {submitting ? 'Menyimpan...' : 'Simpan Formasi'}
-          </Button>
+          </PrimaryButton>
         </div>
       </form>
     </Modal>

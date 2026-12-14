@@ -1,6 +1,5 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { IconButton } from '@/components/ui/IconButton';
-import { card } from '@/constants/appearance';
 
 const FOCUSABLE_SELECTOR =
   'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"]):not([disabled])';
@@ -61,18 +60,16 @@ export function Modal({
   }, []);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4">
+    <div className="ds-modal-backdrop">
       <div
         ref={ref}
         tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className={`${card} max-h-[90vh] w-full overflow-auto p-5 outline-none ${
-          wide ? 'max-w-6xl' : 'max-w-2xl'
-        } ${className}`.trim()}
+        className={`ds-modal-panel ${wide ? 'max-w-6xl' : 'max-w-2xl'} ${className}`.trim()}
       >
-        <div className="mb-4 flex items-center justify-between gap-4 border-b border-border pb-3">
+        <div className="ds-modal-header">
           <h2 id={titleId} className="text-base font-semibold">
             {title}
           </h2>

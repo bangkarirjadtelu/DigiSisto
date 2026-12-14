@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Badge } from '@/components/ui/Badge';
+import { ConfirmationDialog } from '@/components/shared/ConfirmationDialog';
+import { StatusBadge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { LoadingState } from '@/components/ui/LoadingState';
@@ -87,13 +88,13 @@ export function FormationDetailModal({
           </div>
           <div className="flex flex-wrap gap-2">
             {selected.isArchived ? (
-              <Badge tone="gray">Diarsipkan</Badge>
+              <StatusBadge tone="gray">Diarsipkan</StatusBadge>
             ) : isZeroQuota ? (
-              <Badge tone="gray">Formasi 0</Badge>
+              <StatusBadge tone="gray">Formasi 0</StatusBadge>
             ) : isFilled ? (
-              <Badge tone="green">Sudah Terisi</Badge>
+              <StatusBadge tone="green">Sudah Terisi</StatusBadge>
             ) : (
-              <Badge tone="amber">Formasi Kosong</Badge>
+              <StatusBadge tone="amber">Formasi Kosong</StatusBadge>
             )}
           </div>
         </div>
@@ -136,7 +137,7 @@ export function FormationDetailModal({
                     <span className="absolute -left-[21px] top-1.5 h-2.5 w-2.5 rounded-full border-2 border-surface bg-primary" />
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2">
-                        <Badge tone={meta.tone}>{meta.label}</Badge>
+                        <StatusBadge tone={meta.tone}>{meta.label}</StatusBadge>
                         <span className="font-semibold text-text-primary">
                           {entry.employeeName || 'Formasi Kosong'}
                         </span>
@@ -255,40 +256,25 @@ export function FormationDetailModal({
           )}
 
           {confirmMode && (
-            <div className="rounded-xl border border-toast-border bg-danger-soft p-4 text-xs">
-              <p className="font-semibold text-danger">
-                {confirmMode === 'vacate'
+            <ConfirmationDialog
+              title={
+                confirmMode === 'vacate'
                   ? 'Konfirmasi Pengosongan Formasi'
-                  : 'Konfirmasi Arsip Formasi Dinamis'}
-              </p>
-              <p className="mt-1 text-text-muted">
-                {confirmMode === 'vacate'
+                  : 'Konfirmasi Arsip Formasi Dinamis'
+              }
+              description={
+                confirmMode === 'vacate'
                   ? 'Pemangku saat ini akan dicatat keluar di riwayat posisi dan slot formasi menjadi kosong.'
-                  : 'Formasi dinamis ini akan diarsipkan dari daftar aktif dan dikosongkan.'}
-              </p>
-              <div className="mt-3 flex justify-end gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={submitting}
-                  onClick={() => setConfirmMode(null)}
-                >
-                  Batal
-                </Button>
-                <Button
-                  variant="primary"
-                  size="sm"
-                  loading={submitting}
-                  onClick={async () => {
-                    if (confirmMode === 'vacate') await onVacate();
-                    else await onArchive();
-                    setConfirmMode(null);
-                  }}
-                >
-                  Ya, Lanjutkan
-                </Button>
-              </div>
-            </div>
+                  : 'Formasi dinamis ini akan diarsipkan dari daftar aktif dan dikosongkan.'
+              }
+              loading={submitting}
+              onCancel={() => setConfirmMode(null)}
+              onConfirm={async () => {
+                if (confirmMode === 'vacate') await onVacate();
+                else await onArchive();
+                setConfirmMode(null);
+              }}
+            />
           )}
 
           {canWrite && !selected.isArchived && !isZeroQuota && (

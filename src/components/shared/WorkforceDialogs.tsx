@@ -1,6 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Badge } from '@/components/ui/Badge';
+import { ConfirmationDialog } from '@/components/shared/ConfirmationDialog';
+import { StatusBadge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
+import { FormField } from '@/components/ui/FormField';
 import { Input } from '@/components/ui/Input';
 import { LoadingState } from '@/components/ui/LoadingState';
 import { Modal } from '@/components/ui/Modal';
@@ -139,17 +141,14 @@ function EmployeeDetailModalContent({
             <h3 className="text-sm font-semibold">{activeEmployee.name}</h3>
             <p className="mt-1 text-sm text-text-muted">{activeEmployee.nip}</p>
           </div>
-          <Badge tone={activeEmployee.isActive === false ? 'red' : 'green'}>
+          <StatusBadge tone={activeEmployee.isActive === false ? 'red' : 'green'}>
             {activeEmployee.status}
-          </Badge>
+          </StatusBadge>
         </div>
       </div>
 
       {error && (
-        <div
-          role="alert"
-          className="mt-4 rounded-lg border border-toast-border bg-danger-soft px-3.5 py-2.5 text-xs text-danger"
-        >
+        <div role="alert" className="ds-alert-error mt-4">
           {error}
         </div>
       )}
@@ -157,10 +156,7 @@ function EmployeeDetailModalContent({
       {isEditing ? (
         <form onSubmit={handleSaveEdit} className="mt-5 space-y-4">
           <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-xs font-medium text-text-secondary" htmlFor="edit-emp-name">
-                Nama Lengkap
-              </label>
+            <FormField label="Nama Lengkap" htmlFor="edit-emp-name">
               <Input
                 id="edit-emp-name"
                 required
@@ -168,11 +164,8 @@ function EmployeeDetailModalContent({
                 value={name}
                 onChange={(e) => setName(e.target.value)}
               />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-text-secondary" htmlFor="edit-emp-unit">
-                Unit Kerja
-              </label>
+            </FormField>
+            <FormField label="Unit Kerja" htmlFor="edit-emp-unit">
               <Select
                 id="edit-emp-unit"
                 label="Unit Kerja"
@@ -181,11 +174,8 @@ function EmployeeDetailModalContent({
                 onChange={setUnitCode}
                 options={scopedUnit ? [scopedUnit] : [...SOTK_UNITS]}
               />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-text-secondary" htmlFor="edit-emp-job">
-                Jabatan Struktural
-              </label>
+            </FormField>
+            <FormField label="Jabatan Struktural" htmlFor="edit-emp-job">
               <Input
                 id="edit-emp-job"
                 required
@@ -193,22 +183,16 @@ function EmployeeDetailModalContent({
                 value={structuralPosition}
                 onChange={(e) => setStructuralPosition(e.target.value)}
               />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-text-secondary" htmlFor="edit-emp-func">
-                Fungsional
-              </label>
+            </FormField>
+            <FormField label="Fungsional" htmlFor="edit-emp-func">
               <Input
                 id="edit-emp-func"
                 disabled={submitting}
                 value={functionalLevel}
                 onChange={(e) => setFunctionalLevel(e.target.value)}
               />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-text-secondary" htmlFor="edit-emp-loc">
-                Lokasi Kerja
-              </label>
+            </FormField>
+            <FormField label="Lokasi Kerja" htmlFor="edit-emp-loc">
               <Input
                 id="edit-emp-loc"
                 required
@@ -216,11 +200,8 @@ function EmployeeDetailModalContent({
                 value={workLocation}
                 onChange={(e) => setWorkLocation(e.target.value)}
               />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-text-secondary" htmlFor="edit-emp-status">
-                Status Kepegawaian
-              </label>
+            </FormField>
+            <FormField label="Status Kepegawaian" htmlFor="edit-emp-status">
               <Select
                 id="edit-emp-status"
                 label="Status Kepegawaian"
@@ -233,7 +214,7 @@ function EmployeeDetailModalContent({
                     : [statusName, ...STATUS_OPTIONS]
                 }
               />
-            </div>
+            </FormField>
           </div>
           <div className="flex justify-end gap-2 border-t border-border pt-3">
             <Button
@@ -265,32 +246,14 @@ function EmployeeDetailModalContent({
           </div>
 
           {confirmDeactivate && (
-            <div className="mt-4 rounded-xl border border-toast-border bg-danger-soft p-4 text-xs">
-              <p className="font-semibold text-danger">
-                Konfirmasi Penonaktifan Pegawai
-              </p>
-              <p className="mt-1 text-text-muted">
-                Pegawai ini akan berstatus nonaktif dan otomatis dikosongkan dari formasi SOTK aktif yang sedang diduduki (riwayat tetap tersimpan).
-              </p>
-              <div className="mt-3 flex justify-end gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={submitting}
-                  onClick={() => setConfirmDeactivate(false)}
-                >
-                  Batal
-                </Button>
-                <Button
-                  variant="primary"
-                  size="sm"
-                  loading={submitting}
-                  onClick={() => void handleConfirmDeactivate()}
-                >
-                  Ya, Nonaktifkan Pegawai
-                </Button>
-              </div>
-            </div>
+            <ConfirmationDialog
+              title="Konfirmasi Penonaktifan Pegawai"
+              description="Pegawai ini akan berstatus nonaktif dan otomatis dikosongkan dari formasi SOTK aktif yang sedang diduduki (riwayat tetap tersimpan)."
+              confirmLabel="Ya, Nonaktifkan Pegawai"
+              loading={submitting}
+              onCancel={() => setConfirmDeactivate(false)}
+              onConfirm={() => void handleConfirmDeactivate()}
+            />
           )}
 
           <div className="mt-5 flex flex-wrap gap-2 border-t border-border pt-4">
@@ -339,7 +302,7 @@ function EmployeeDetailModalContent({
                 <li key={item.id} className="relative text-xs">
                   <span className="absolute -left-[21px] top-1.5 h-2.5 w-2.5 rounded-full border-2 border-surface bg-primary" />
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <Badge tone={meta.tone}>{meta.label}</Badge>
+                    <StatusBadge tone={meta.tone}>{meta.label}</StatusBadge>
                     <span className="text-[11px] tabular-nums text-text-secondary">
                       {formatCompactTimestamp(item.createdAt)}
                     </span>

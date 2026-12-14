@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { Badge } from '@/components/ui/Badge';
-import { Button } from '@/components/ui/Button';
+import { StatusBadge } from '@/components/ui/Badge';
+import { PrimaryButton } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
+import { FormField } from '@/components/ui/FormField';
 import { Icon } from '@/components/ui/Icon';
 import { IconButton } from '@/components/ui/IconButton';
 import { Input } from '@/components/ui/Input';
@@ -44,21 +45,20 @@ export function LoginForm() {
   return (
     <Card className="w-full max-w-md p-6 md:p-8">
       <div className="mb-6 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary text-on-primary">
+        <div className="ds-brand">
+          <span className="ds-brand-mark h-11! w-11!">
             <Icon name="building" className="h-6! w-6!" />
           </span>
           <div>
-            <p className="text-sm font-semibold leading-snug">
-              Sistem<span className="block text-primary">Pengawakan.</span>
-            </p>
+            <p className="ds-brand-title">DigiSisto</p>
+            <p className="ds-brand-subtitle">Sistem Pengawakan</p>
           </div>
         </div>
-        <Badge tone="green">Autentikasi Terlindungi</Badge>
+        <StatusBadge tone="green">Autentikasi Terlindungi</StatusBadge>
       </div>
 
       <div className="mb-6">
-        <h1 className="text-xl font-semibold tracking-[-0.5px]">
+        <h1 className="text-xl font-bold tracking-[-0.5px] text-text-primary">
           Masuk ke Sistem Pengawakan
         </h1>
         <p className="mt-1.5 text-sm text-text-secondary">
@@ -67,19 +67,13 @@ export function LoginForm() {
       </div>
 
       {error && (
-        <div
-          role="alert"
-          className="mb-5 rounded-lg border border-toast-border bg-danger-soft px-4 py-3 text-sm text-danger"
-        >
+        <div role="alert" className="ds-alert-error mb-5">
           {error}
         </div>
       )}
 
       <form onSubmit={handleSubmit} className="space-y-4">
-        <div>
-          <label className="mb-1.5 block text-sm font-medium" htmlFor="login-identifier">
-            Email atau NIP
-          </label>
+        <FormField label="Email atau NIP" htmlFor="login-identifier">
           <Input
             id="login-identifier"
             type="text"
@@ -93,12 +87,9 @@ export function LoginForm() {
             }}
             placeholder="Masukkan email institusi atau NIP"
           />
-        </div>
+        </FormField>
 
-        <div>
-          <label className="mb-1.5 block text-sm font-medium" htmlFor="login-password">
-            Kata Sandi
-          </label>
+        <FormField label="Kata Sandi" htmlFor="login-password">
           <div className="relative">
             <Input
               id="login-password"
@@ -121,20 +112,19 @@ export function LoginForm() {
               icon={showPassword ? 'eyeOff' : 'eye'}
               label={showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
               onClick={() => setShowPassword((prev) => !prev)}
-              className="absolute right-0 top-0 min-h-11 text-text-secondary hover:text-text-primary"
+              className="absolute right-0 top-0 min-h-10 text-text-secondary hover:text-text-primary"
             />
           </div>
-        </div>
+        </FormField>
 
-        <Button
+        <PrimaryButton
           type="submit"
-          variant="primary"
           loading={submitting}
           className="w-full"
         >
           <Icon name="lock" className="h-4! w-4!" />
           {submitting ? 'Memverifikasi...' : 'Masuk'}
-        </Button>
+        </PrimaryButton>
       </form>
 
       <p className="mt-6 text-center text-xs leading-5 text-text-secondary">

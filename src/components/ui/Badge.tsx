@@ -22,11 +22,11 @@ export function Badge({
   className?: string;
 }) {
   return (
-    <span
-      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-medium ${toneClasses[tone]} ${className}`.trim()}
-    >
+    <span className={`ds-status-badge ${toneClasses[tone]} ${className}`.trim()}>
       {dot && <span className="h-1.5 w-1.5 rounded-full bg-current" />}
       {children}
     </span>
   );
 }
+
+export const StatusBadge = Badge;

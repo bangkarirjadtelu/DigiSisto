@@ -3,12 +3,11 @@ import type { ComponentPropsWithoutRef } from 'react';
 export type TableDensity = 'default' | 'compact' | 'sheet';
 
 const densityClasses: Record<TableDensity, string> = {
-  default: 'ui-table',
-  compact: 'ui-table ui-table--compact',
-  sheet: 'ui-table ui-table--sheet',
+  default: 'ds-table ui-table',
+  compact: 'ds-table ds-table--compact ui-table ui-table--compact',
+  sheet: 'ds-table ds-table--sheet ui-table ui-table--sheet',
 };
 
-/** Semantic table primitive. Scroll containers remain at the existing page boundaries. */
 export function DataTable({
   density = 'default',
   className = '',
@@ -26,5 +25,5 @@ export function TableHeader({
   scope = 'col',
   ...props
 }: ComponentPropsWithoutRef<'th'>) {
-  return <th scope={scope} className={`font-medium ${className}`.trim()} {...props} />;
+  return <th scope={scope} className={className} {...props} />;
 }

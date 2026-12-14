@@ -12,12 +12,12 @@ export function SearchInput({
   ...props
 }: SearchInputProps) {
   return (
-    <div className={`relative ${wrapperClassName}`.trim()}>
+    <div className={`ds-search-wrap ${wrapperClassName}`.trim()}>
       <Icon
         name="search"
-        className="pointer-events-none absolute left-3 top-3 text-text-secondary"
+        className="pointer-events-none absolute left-3 top-1/2 h-3.5! w-3.5! -translate-y-1/2 text-text-secondary"
       />
-      <Input className={`pl-10 pr-3 ${className}`.trim()} {...props} />
+      <Input className={`w-full pl-10 pr-3 ${className}`.trim()} {...props} />
     </div>
   );
 }

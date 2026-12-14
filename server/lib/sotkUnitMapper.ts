@@ -78,12 +78,30 @@ export function resolveUnitCodeFromExcelFields(params: {
   level3?: string;
   fallbackUnit?: string;
 }): string {
+  // 1. Prioritaskan unit eksplisit jika tersedia (kolom UNIT / UNIT KERJA)
   const direct = (params.explicitUnit || '').trim().toUpperCase();
   if (direct && KNOWN_UNIT_CODES.has(direct)) {
     return direct;
   }
 
-  // Cek kode unit dalam tanda kurung misalnya "... (FKS)"
+  // 2. Prioritaskan LOKASI KERJA SOTK / LOKASI 0337 sebelum homebase prodi dalam tanda kurung
+  const cleanLokasiSotk = (params.lokasiSotk || '').trim();
+  if (cleanLokasiSotk) {
+    const sotkBracket = cleanLokasiSotk.match(/\(([A-Z0-9 &]{2,10})\)\s*$/i);
+    if (sotkBracket?.[1]) {
+      const code = sotkBracket[1].trim().toUpperCase();
+      if (KNOWN_UNIT_CODES.has(code)) {
+        return code;
+      }
+    }
+    for (const [pattern, code] of SOTK_LOCATION_TO_UNIT) {
+      if (pattern.test(cleanLokasiSotk)) {
+        return code;
+      }
+    }
+  }
+
+  // 3. Cek kode unit dalam tanda kurung pada lokasi kerja / LEVEL_1 / LEVEL_2, misalnya "... (FKS)"
   const bracketSources = [params.workLocation, params.level1, params.level2];
   for (const src of bracketSources) {
     if (!src) continue;
@@ -96,9 +114,8 @@ export function resolveUnitCodeFromExcelFields(params: {
     }
   }
 
-  // Cocokkan teks LOKASI KERJA SOTK, LEVEL_2, LEVEL_3, LOKASI KERJA
+  // 4. Fallback cocokkan teks LEVEL_2, LEVEL_3, LOKASI KERJA, lalu unit langsung
   const textCandidates = [
-    params.lokasiSotk,
     params.level2,
     params.level3,
     params.workLocation,

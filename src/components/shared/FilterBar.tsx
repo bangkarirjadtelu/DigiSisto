@@ -1,5 +1,4 @@
 import { Button } from '@/components/ui/Button';
-import { Card } from '@/components/ui/Card';
 import { Icon } from '@/components/ui/Icon';
 import { Select } from '@/components/ui/Select';
 import { levels, units } from '@/constants/navigation';
@@ -43,19 +42,20 @@ export function FilterBar() {
   };
 
   return (
-    <Card className="mb-3 flex flex-wrap items-center gap-3 px-4 py-2.5">
-      <div className="mr-1 flex items-center gap-2 font-medium">
-        <Icon name="calendar" className="text-primary" />
-        Filter data
-        <span className="ml-3 hidden h-6 border-r border-border md:block" />
-      </div>
-      <Select
-        label="Periode"
-        value={period}
-        onChange={setPeriod}
-        options={[SOTK_PERIOD_LABEL, 'Oktober 2026', 'September 2026']}
-      />
-      <div className="min-w-0 flex-1 md:max-w-[260px]">
+    <div className="ds-card mb-3">
+      <div className="ds-filter-toolbar rounded-xl border-b-0!">
+        <div className="mr-1 flex items-center gap-2 text-xs font-semibold text-text-primary">
+          <Icon name="calendar" className="h-4! w-4! text-primary" />
+          <span>Filter Dashboard</span>
+        </div>
+        <Select
+          label="Periode"
+          value={period}
+          onChange={setPeriod}
+          options={[SOTK_PERIOD_LABEL, 'Oktober 2026', 'September 2026']}
+          className="w-full sm:w-[185px]"
+          selectClassName="w-full"
+        />
         <Select
           label="Unit kerja"
           value={scopedOperatorUnit || unit}
@@ -65,25 +65,31 @@ export function FilterBar() {
             setPagination(1);
           }}
           options={availableUnits}
+          className="w-full sm:w-[225px]"
+          selectClassName="w-full truncate"
         />
+        <Select
+          label="Level"
+          value={level}
+          onChange={(nextLevel) => {
+            setLevel(nextLevel);
+            setPagination(1);
+          }}
+          options={levels}
+          className="w-full sm:w-[170px]"
+          selectClassName="w-full"
+        />
+        <Button
+          variant="outline"
+          onClick={handleReset}
+          className="w-full shrink-0 sm:ml-auto sm:w-auto"
+        >
+          <Icon name="refresh" className="h-3.5! w-3.5!" />
+          Reset
+        </Button>
       </div>
-      <Select
-        label="Level"
-        value={level}
-        onChange={(nextLevel) => {
-          setLevel(nextLevel);
-          setPagination(1);
-        }}
-        options={levels}
-      />
-      <Button
-        variant="ghost"
-        size="sm"
-        onClick={handleReset}
-        className="ml-auto text-xs font-medium text-primary"
-      >
-        Reset filter
-      </Button>
-    </Card>
+    </div>
   );
 }
+
+export const FilterToolbar = FilterBar;

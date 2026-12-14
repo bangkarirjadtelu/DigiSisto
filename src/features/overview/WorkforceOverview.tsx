@@ -1,12 +1,14 @@
-import { useSearchParams } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 import { SectionHeader as Section } from '@/components/shared/SectionHeader';
 import { StatCard, type StatTone } from '@/components/shared/StatCard';
 import { TabStrip } from '@/components/shared/TabStrip';
-import { Badge } from '@/components/ui/Badge';
-import { Button } from '@/components/ui/Button';
+import { StatusBadge } from '@/components/ui/Badge';
+import { Button, PrimaryButton, SecondaryButton } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
+import { Icon } from '@/components/ui/Icon';
 import { LoadingState } from '@/components/ui/LoadingState';
 import { SOTK_LEVELS } from '@/constants/sotk';
+import { useAuth } from '@/context/AuthContext';
 import { useWorkforce } from '@/context/WorkforceContext';
 import { PositionTable } from '@/features/formations/PositionTable';
 import { getHistoryEventMeta } from '@/utils/historyLabels';
@@ -17,6 +19,8 @@ const DASHBOARD_TABS = [
 ] as const;
 
 export function WorkforceOverview() {
+  const { can } = useAuth();
+  const routerNavigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab = searchParams.get('tab') === 'laporan' ? 'laporan' : 'ringkasan';
 
@@ -27,12 +31,16 @@ export function WorkforceOverview() {
     dashboardError,
     setDetail,
     navigate,
+    exportData,
     filteredPositions,
     quota,
     filled,
     vacant,
     rate,
   } = useWorkforce();
+
+  const canExport = can('reports:export');
+  const canImport = can('import:execute');
 
   const totalEmployees = dashboard?.metrics.totalEmployees ?? 0;
   const externalActive = dashboard?.metrics.externalActive ?? 0;
@@ -114,13 +122,26 @@ export function WorkforceOverview() {
         tabs={DASHBOARD_TABS}
         activeId={activeTab}
         onChange={handleTabChange}
+        actions={
+          <>
+            {canExport && (
+              <SecondaryButton onClick={() => void exportData()}>
+                <Icon name="download" className="h-3.5! w-3.5!" />
+                Ekspor Laporan
+              </SecondaryButton>
+            )}
+            {canImport && (
+              <PrimaryButton onClick={() => routerNavigate('/employees?tab=import')}>
+                <Icon name="upload" className="h-3.5! w-3.5!" />
+                Import Excel
+              </PrimaryButton>
+            )}
+          </>
+        }
       />
 
       {dashboardError && (
-        <div
-          role="alert"
-          className="rounded-lg border border-toast-border bg-danger-soft px-4 py-3 text-xs text-danger"
-        >
+        <div role="alert" className="ds-alert-error">
           {dashboardError}
         </div>
       )}
@@ -129,7 +150,7 @@ export function WorkforceOverview() {
         <LoadingState label="Memuat statistik pengawakan dari Neon PostgreSQL..." />
       ) : activeTab === 'laporan' ? (
         <Card className="overflow-hidden">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3">
+          <div className="ds-card-header">
             <Section
               title="Laporan per Unit Kerja"
               subtitle={`Rekapitulasi aktual database · periode ${period}`}
@@ -147,7 +168,7 @@ export function WorkforceOverview() {
         </Card>
       ) : (
         <>
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
+          <div className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2 xl:grid-cols-4">
             {stats.map((item) => (
               <StatCard key={item.label} compact {...item} />
             ))}
@@ -158,7 +179,7 @@ export function WorkforceOverview() {
               <Section
                 title="Distribusi Formasi Terisi"
                 subtitle="Sebaran per level SOTK"
-                aside={<Badge tone="gray">5 Level</Badge>}
+                aside={<StatusBadge tone="gray">5 Level</StatusBadge>}
               />
               <div className="mt-3 flex gap-2">
                 <div className="flex h-32 flex-col justify-between pb-5 text-[11px] text-text-secondary">
@@ -208,7 +229,7 @@ export function WorkforceOverview() {
 
             <Card className="flex flex-col justify-between p-4 xl:col-span-3">
               <Section title="Keterisian Formasi" subtitle="Terisi vs kosong" />
-              <div className="my-2 flex items-center justify-center gap-4">
+              <div className="my-2 flex flex-wrap items-center justify-center gap-4">
                 <div
                   role="img"
                   aria-label={`${rate}% terisi, ${vacant} formasi kosong`}

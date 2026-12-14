@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Badge } from '@/components/ui/Badge';
+import { StatusBadge } from '@/components/ui/Badge';
 import { Card } from '@/components/ui/Card';
 import { DataTable, TableHeader } from '@/components/ui/DataTable';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -23,6 +23,7 @@ interface AuditRow {
 export function AuditLogPanel() {
   const [items, setItems] = useState<AuditRow[]>([]);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
   const [meta, setMeta] = useState<ApiPaginationMeta>({
     page: 1,
     pageSize: 20,
@@ -37,7 +38,7 @@ export function AuditLogPanel() {
     setLoading(true);
     setError('');
     apiRequest<{ ok: boolean; items: AuditRow[]; pagination: ApiPaginationMeta }>(
-      `/api/history?type=audit&page=${page}&pageSize=20`,
+      `/api/history?type=audit&page=${page}&pageSize=${pageSize}`,
       { signal: controller.signal },
     )
       .then((res) => {
@@ -53,19 +54,23 @@ export function AuditLogPanel() {
       });
 
     return () => controller.abort();
-  }, [page]);
+  }, [page, pageSize]);
+
+  const startIndex = (meta.page - 1) * meta.pageSize;
 
   return (
     <Card className="overflow-hidden">
-      <div className="border-b border-border px-4 py-3">
-        <h2 className="text-sm font-semibold">Audit Log Keamanan & Aktivitas Sensitif</h2>
-        <p className="text-xs text-text-secondary">
-          Catatan append-only untuk autentikasi, ekspor laporan, impor Excel, dan perubahan data.
-        </p>
+      <div className="ds-card-header">
+        <div>
+          <h2 className="text-sm font-semibold text-text-primary">Audit Log Keamanan & Aktivitas Sensitif</h2>
+          <p className="text-xs text-text-secondary">
+            Catatan append-only untuk autentikasi, ekspor laporan, impor Excel, dan perubahan data.
+          </p>
+        </div>
       </div>
 
       {error && (
-        <div role="alert" className="m-4 rounded-lg border border-toast-border bg-danger-soft px-4 py-3 text-xs text-danger">
+        <div role="alert" className="ds-alert-error m-4">
           {error}
         </div>
       )}
@@ -75,33 +80,36 @@ export function AuditLogPanel() {
       ) : items.length === 0 ? (
         <EmptyState message="Belum ada entri audit log." />
       ) : (
-        <div className="overflow-x-auto">
-          <DataTable density="compact">
-            <thead className="bg-table-header text-[11px] text-text-muted">
+        <div className="ds-table-scroll">
+          <DataTable density="compact" className="min-w-[820px]">
+            <thead>
               <tr>
-                {['Waktu', 'Aktor', 'Role', 'Aksi', 'Resource', 'Status', 'IP'].map((h) => (
-                  <TableHeader key={h} className="whitespace-nowrap py-2.5 font-semibold">
+                {['No', 'Waktu', 'Aktor', 'Role', 'Aksi', 'Resource', 'Status', 'IP'].map((h, i) => (
+                  <TableHeader key={h} className={i === 0 ? 'w-11 pl-4! text-center' : ''}>
                     {h}
                   </TableHeader>
                 ))}
               </tr>
             </thead>
             <tbody>
-              {items.map((row) => (
-                <tr key={row.id} className="border-t border-border hover:bg-surface-warm">
-                  <td className="whitespace-nowrap text-xs text-text-secondary">
+              {items.map((row, idx) => (
+                <tr key={row.id}>
+                  <td className="pl-4! text-center text-text-secondary tabular-nums">
+                    {startIndex + idx + 1}
+                  </td>
+                  <td className="whitespace-nowrap tabular-nums text-text-secondary">
                     {new Date(row.createdAt).toLocaleString('id-ID')}
                   </td>
-                  <td className="text-xs">{row.actorEmail || 'Anonim'}</td>
-                  <td className="text-xs text-text-muted">{row.actorRole || '—'}</td>
-                  <td className="text-xs font-medium">{row.action}</td>
-                  <td className="text-xs text-text-muted">{row.resourceType}</td>
+                  <td className="font-medium text-text-primary">{row.actorEmail || 'Anonim'}</td>
+                  <td className="text-text-secondary">{row.actorRole || '—'}</td>
+                  <td className="font-semibold text-text-primary">{row.action}</td>
+                  <td className="text-text-secondary">{row.resourceType}</td>
                   <td>
-                    <Badge tone={row.status === 'SUCCESS' ? 'green' : 'red'}>
+                    <StatusBadge tone={row.status === 'SUCCESS' ? 'green' : 'red'}>
                       {row.status}
-                    </Badge>
+                    </StatusBadge>
                   </td>
-                  <td className="text-xs text-text-secondary">{row.ipAddress || '—'}</td>
+                  <td className="tabular-nums text-text-secondary">{row.ipAddress || '—'}</td>
                 </tr>
               ))}
             </tbody>
@@ -110,8 +118,11 @@ export function AuditLogPanel() {
             page={meta.page}
             pageSize={meta.pageSize}
             totalItems={meta.total}
-            summaryLabel={`${meta.total} aktivitas tercatat`}
             onPageChange={setPage}
+            onPageSizeChange={(nextSize) => {
+              setPageSize(nextSize);
+              setPage(1);
+            }}
           />
         </div>
       )}

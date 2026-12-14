@@ -122,6 +122,12 @@ export function useFormationSheet(
   );
   const [includeArchived, setIncludeArchived] = useState(false);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSizeState] = useState(10);
+
+  const setPageSize = useCallback((nextSize: number) => {
+    setPageSizeState(nextSize);
+    setPage(1);
+  }, []);
 
   const [items, setItems] = useState<FormationListItem[]>([]);
   const [meta, setMeta] = useState<ApiPaginationMeta>({
@@ -191,7 +197,7 @@ export function useFormationSheet(
 
     const params = new URLSearchParams();
     params.set('page', String(page));
-    params.set('pageSize', '10');
+    params.set('pageSize', String(pageSize));
     if (search.trim()) params.set('search', search.trim());
     if (group !== 'all') params.set('group', group);
     if (levelFilter !== 'all') params.set('level', levelFilter);
@@ -226,7 +232,7 @@ export function useFormationSheet(
       });
 
     return () => controller.abort();
-  }, [page, search, group, levelFilter, unitFilter, occupancyFilter, includeArchived, reloadTick]);
+  }, [page, pageSize, search, group, levelFilter, unitFilter, occupancyFilter, includeArchived, reloadTick]);
 
   const setSearch = (val: string) => {
     setSearchState(val);
@@ -442,6 +448,8 @@ export function useFormationSheet(
     setIncludeArchived,
     page,
     setPage,
+    pageSize,
+    setPageSize,
     hasActiveFilters,
     resetFilters,
     items,

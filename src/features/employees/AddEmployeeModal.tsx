@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
-import { Button } from '@/components/ui/Button';
+import { PrimaryButton, SecondaryButton } from '@/components/ui/Button';
+import { FormField } from '@/components/ui/FormField';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
 import { Select } from '@/components/ui/Select';
@@ -79,19 +80,13 @@ export function AddEmployeeModal() {
     <Modal title="Tambah Data Pegawai" onClose={handleClose}>
       <form onSubmit={handleSubmit} className="space-y-4">
         {error && (
-          <div
-            role="alert"
-            className="rounded-lg border border-toast-border bg-danger-soft px-3.5 py-2.5 text-sm text-danger"
-          >
+          <div role="alert" className="ds-alert-error">
             {error}
           </div>
         )}
 
         <div className="grid gap-3 sm:grid-cols-2">
-          <div>
-            <label className="mb-1 block text-xs font-medium text-text-secondary" htmlFor="emp-nip">
-              NIP
-            </label>
+          <FormField label="NIP" htmlFor="emp-nip">
             <Input
               id="emp-nip"
               required
@@ -103,11 +98,8 @@ export function AddEmployeeModal() {
               }}
               placeholder="Contoh: 26990026-1"
             />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-text-secondary" htmlFor="emp-name">
-              Nama Lengkap
-            </label>
+          </FormField>
+          <FormField label="Nama Lengkap" htmlFor="emp-name">
             <Input
               id="emp-name"
               required
@@ -119,11 +111,8 @@ export function AddEmployeeModal() {
               }}
               placeholder="Contoh: BUDI SANTOSO"
             />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-text-secondary" htmlFor="emp-job">
-              Jabatan Struktural (SOTK 0337)
-            </label>
+          </FormField>
+          <FormField label="Jabatan Struktural (SOTK 0337)" htmlFor="emp-job">
             <Input
               id="emp-job"
               required
@@ -132,11 +121,8 @@ export function AddEmployeeModal() {
               onChange={(e) => setJob(e.target.value)}
               placeholder="Contoh: STAF SEKRETARIAT PIMPINAN"
             />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-text-secondary" htmlFor="emp-location">
-              Lokasi Kerja
-            </label>
+          </FormField>
+          <FormField label="Lokasi Kerja" htmlFor="emp-location">
             <Input
               id="emp-location"
               required
@@ -145,11 +131,8 @@ export function AddEmployeeModal() {
               onChange={(e) => setLocation(e.target.value)}
               placeholder="Contoh: URUSAN SEKRETARIAT PIMPINAN"
             />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-text-secondary" htmlFor="emp-unit">
-              Unit Kerja
-            </label>
+          </FormField>
+          <FormField label="Unit Kerja" htmlFor="emp-unit">
             <Select
               id="emp-unit"
               label="Unit kerja pegawai"
@@ -158,11 +141,8 @@ export function AddEmployeeModal() {
               onChange={setUnit}
               options={scopedUnit ? [scopedUnit] : units.slice(1)}
             />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-text-secondary" htmlFor="emp-functional">
-              Fungsional (Opsional)
-            </label>
+          </FormField>
+          <FormField label="Fungsional (Opsional)" htmlFor="emp-functional">
             <Input
               id="emp-functional"
               disabled={submitting}
@@ -170,11 +150,8 @@ export function AddEmployeeModal() {
               onChange={(e) => setFunctional(e.target.value)}
               placeholder="Contoh: MADYA 1 / L 3 / GB 3"
             />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-text-secondary" htmlFor="emp-level">
-              Level
-            </label>
+          </FormField>
+          <FormField label="Level" htmlFor="emp-level">
             <Select
               id="emp-level"
               label="Level organisasi pegawai"
@@ -183,11 +160,8 @@ export function AddEmployeeModal() {
               onChange={setLevel}
               options={[...SOTK_LEVELS]}
             />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-text-secondary" htmlFor="emp-status">
-              Status Pegawai
-            </label>
+          </FormField>
+          <FormField label="Status Pegawai" htmlFor="emp-status">
             <Select
               id="emp-status"
               label="Status kepegawaian"
@@ -196,16 +170,16 @@ export function AddEmployeeModal() {
               onChange={setStatus}
               options={EMPLOYEE_STATUS_OPTIONS}
             />
-          </div>
+          </FormField>
         </div>
 
         <div className="flex justify-end gap-3 border-t border-border pt-3.5">
-          <Button variant="outline" onClick={handleClose} disabled={submitting}>
+          <SecondaryButton onClick={handleClose} disabled={submitting}>
             Batal
-          </Button>
-          <Button variant="primary" type="submit" loading={submitting}>
+          </SecondaryButton>
+          <PrimaryButton type="submit" loading={submitting}>
             {submitting ? 'Menyimpan...' : 'Simpan Pegawai'}
-          </Button>
+          </PrimaryButton>
         </div>
       </form>
     </Modal>

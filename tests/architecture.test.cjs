@@ -265,3 +265,19 @@ test('AuthContext exposes RBAC permissions accurately', () => {
   );
   assert.ok(viewerHtml.includes('OK'));
 });
+
+test('DigiSisto centralized design system stylesheet is the single CSS entrypoint and preserves Poppins', () => {
+  const stylesDir = path.resolve('src/styles');
+  const cssFiles = fs.readdirSync(stylesDir).filter((f) => f.endsWith('.css'));
+  assert.deepEqual(cssFiles, ['digisisto-design-system.css']);
+
+  const cssContent = fs.readFileSync(path.join(stylesDir, 'digisisto-design-system.css'), 'utf8');
+  assert.ok(cssContent.includes('Poppins'));
+  assert.ok(cssContent.includes('.ds-page-banner'));
+  assert.ok(cssContent.includes('.ds-topnav'));
+  assert.ok(cssContent.includes('.ds-table'));
+
+  const mainTsx = fs.readFileSync(path.resolve('src/main.tsx'), 'utf8');
+  assert.ok(mainTsx.includes("@/styles/digisisto-design-system.css"));
+  assert.ok(!mainTsx.includes("@/styles/index.css"));
+});

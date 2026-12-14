@@ -12,10 +12,10 @@ export function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-background p-4 font-sans text-sm text-text-primary">
+    <div className="ds-auth-shell flex-col">
       <LoginForm />
       <footer className="mt-6 text-center text-xs text-text-secondary">
-        © 2025 Sistem Pengawakan · Versi 1.0.0
+        © 2026 Sistem Pengawakan DigiSisto · Versi 2.0.0
       </footer>
     </div>
   );

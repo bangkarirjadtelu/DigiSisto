@@ -30,81 +30,88 @@ export function AppHeader() {
   }, [sidebar, setSidebar]);
 
   return (
-    <header className="border-b border-border bg-surface">
-      <div className="flex min-h-[64px] items-center justify-between gap-3 px-4 md:px-6">
+    <header className="ds-topnav">
+      <div className="ds-topnav-inner">
         <Button
           variant="unstyled"
           onClick={() => navigate('Dashboard')}
-          aria-label="Sistem Pengawakan, buka dashboard"
-          className="shrink-0 gap-3 rounded-lg text-left"
+          aria-label="DigiSisto Sistem Pengawakan, buka dashboard"
+          className="ds-brand"
         >
-          <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary text-on-primary">
-            <Icon name="building" className="h-6! w-6!" />
+          <span className="ds-brand-mark">
+            <Icon name="building" className="h-4.5! w-4.5!" />
           </span>
-          <span className="text-sm font-semibold leading-snug">
-            Sistem<span className="block text-primary">Pengawakan.</span>
+          <span className="ds-brand-title">
+            DigiSisto
+            <span className="ds-brand-subtitle">Sistem Pengawakan</span>
           </span>
         </Button>
 
-        <nav
-          aria-label="Navigasi utama"
-          className="hidden min-w-0 flex-1 items-center justify-center gap-0.5 overflow-x-auto xl:flex 2xl:gap-1"
-        >
-          {navItems.map((item) => (
-            <Button
-              key={item.label}
-              variant="unstyled"
-              onClick={() => navigate(item.label)}
-              aria-current={page === item.label ? 'page' : undefined}
-              className={`min-h-10 shrink-0 gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-xs font-medium transition 2xl:min-h-11 2xl:gap-2 2xl:px-3 2xl:text-sm ${
-                page === item.label
-                  ? 'bg-primary-soft text-primary'
-                  : 'text-text-muted hover:bg-background'
-              }`}
-            >
-              <Icon name={item.icon} className="h-4! w-4!" />
-              {item.label}
-            </Button>
-          ))}
+        <nav aria-label="Navigasi utama" className="ds-nav-list">
+          {navItems.map((item) => {
+            const isActive = page === item.label;
+            return (
+              <Button
+                key={item.label}
+                variant="unstyled"
+                onClick={() => navigate(item.label)}
+                aria-current={isActive ? 'page' : undefined}
+                className={`ds-nav-link ${isActive ? 'ds-nav-link--active' : ''}`}
+              >
+                <Icon name={item.icon} className="h-3.5! w-3.5!" />
+                {item.label}
+              </Button>
+            );
+          })}
         </nav>
 
-        <div className="flex shrink-0 items-center gap-2">
-          <div className="flex items-center gap-2">
-            <span className="flex h-10 w-10 items-center justify-center rounded-full bg-avatar font-semibold text-primary">
-              {session?.user.initials ?? 'AP'}
+        <div className="flex shrink-0 items-center gap-1.5">
+          <div className="ds-user-chip">
+            <span className="ds-avatar-badge">
+              {session?.user.initials ?? 'AD'}
             </span>
-            <span className="hidden text-xs leading-5 2xl:block">
-              {session?.user.name ?? 'Pengelola'}
-              <span className="block text-text-muted">
+            <span className="hidden leading-tight md:block">
+              <span className="block text-xs font-semibold text-text-primary">
+                {session?.user.name ?? 'Pengelola'}
+              </span>
+              <span className="block text-[10px] text-text-muted">
                 {session?.user.roleName ?? session?.user.role ?? 'Pengguna'}
               </span>
             </span>
           </div>
+
           {canOpenAdmin && (
             <IconButton
               icon="settings"
+              size="sm"
               label="Pengaturan Admin"
-              title="Manajemen Pengguna & Audit Log"
-              className={
-                page === 'Pengaturan Admin'
-                  ? 'bg-primary-soft text-primary'
-                  : 'hidden md:flex'
-              }
+              title="Manajemen Pengguna, Keamanan & Audit Log"
+              iconClassName="h-3.5! w-3.5!"
+              className={`hidden md:flex ${
+                page === 'Pengaturan Admin' ? 'border-primary bg-primary-soft text-primary' : ''
+              }`.trim()}
               onClick={() => navigate('Pengaturan Admin')}
             />
           )}
+
           <IconButton
             icon="logout"
+            size="sm"
             label="Keluar"
+            title="Keluar dari sistem"
+            iconClassName="h-3.5! w-3.5!"
             className="hidden md:flex"
             onClick={handleLogout}
           />
+
           <IconButton
             icon={sidebar ? 'close' : 'grid'}
+            size="sm"
             label={sidebar ? 'Tutup menu navigasi' : 'Buka menu navigasi'}
             aria-expanded={sidebar}
             aria-controls="mobile-navigation"
-            className="xl:hidden"
+            iconClassName="h-3.5! w-3.5!"
+            className="ds-mobile-toggle"
             onClick={() => setSidebar(!sidebar)}
           />
         </div>
@@ -113,10 +120,18 @@ export function AppHeader() {
       <nav
         id="mobile-navigation"
         aria-label="Navigasi layar kecil"
-        className={`${
-          sidebar ? 'grid' : 'hidden'
-        } grid-cols-1 gap-1 border-t border-border p-3 md:grid-cols-3 xl:hidden`}
+        className={sidebar ? 'ds-mobile-drawer' : 'hidden'}
       >
+        <div className="mb-1 flex items-center justify-between border-b border-border pb-2 md:hidden">
+          <div className="min-w-0">
+            <p className="truncate text-xs font-semibold text-text-primary">
+              {session?.user.name ?? 'Pengelola'}
+            </p>
+            <p className="truncate text-[11px] text-text-muted">
+              {session?.user.roleName ?? session?.user.role ?? 'Pengguna'}
+            </p>
+          </div>
+        </div>
         {navItems.map((item) => (
           <Button
             key={item.label}
@@ -126,7 +141,7 @@ export function AppHeader() {
             className={`min-h-11 justify-start gap-3 rounded-lg px-3 text-left font-medium ${
               page === item.label
                 ? 'bg-primary-soft text-primary'
-                : 'text-text-muted hover:bg-background'
+                : 'text-text-muted hover:bg-surface-hover'
             }`}
           >
             <Icon name={item.icon} />
@@ -141,7 +156,7 @@ export function AppHeader() {
             className={`min-h-11 justify-start gap-3 rounded-lg px-3 text-left font-medium ${
               page === 'Pengaturan Admin'
                 ? 'bg-primary-soft text-primary'
-                : 'text-text-muted hover:bg-background'
+                : 'text-text-muted hover:bg-surface-hover'
             }`}
           >
             <Icon name="settings" />
@@ -160,3 +175,5 @@ export function AppHeader() {
     </header>
   );
 }
+
+export const TopNavigation = AppHeader;

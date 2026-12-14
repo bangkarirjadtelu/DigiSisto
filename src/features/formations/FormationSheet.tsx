@@ -1,5 +1,6 @@
-import { Badge } from '@/components/ui/Badge';
-import { Button } from '@/components/ui/Button';
+import { TabStrip } from '@/components/shared/TabStrip';
+import { StatusBadge } from '@/components/ui/Badge';
+import { Button, PrimaryButton, SecondaryButton } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { DataTable, TableHeader } from '@/components/ui/DataTable';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -28,11 +29,16 @@ const SHEET_COLUMN_LABELS = [
   'Unit Pegawai',
   'Fungsional',
   'Status',
-  'Riwayat',
+  'Kode',
   'Aksi',
 ];
 
-const SHEET_COLUMN_WIDTHS = [10, 4, 16, 7, 8, 16, 7, 7, 14, 6, 5];
+const FORMATION_TABS = [
+  { id: 'all', label: 'Semua Formasi', icon: 'grid' },
+  { id: 'kosong', label: 'Kosong per Level', icon: 'users' },
+  { id: 'rekap', label: 'Rekap Kelompok', icon: 'brief' },
+  { id: 'riwayat', label: 'Riwayat Aksi', icon: 'history' },
+];
 
 export function FormationSheet({
   positions: _positions,
@@ -48,19 +54,48 @@ export function FormationSheet({
   const scopedOperatorUnit =
     session?.user.role === 'operator' && session.user.unitCode ? session.user.unitCode : null;
 
+  const canCreate = can('formations:write');
+  const canExport = can('reports:export');
+
   return (
     <>
       <div
         className={
           sheet.expanded
-            ? 'fixed inset-0 z-50 overflow-y-auto bg-background p-4 md:p-6'
-            : ''
+            ? 'fixed inset-0 z-50 overflow-y-auto bg-background p-3 sm:p-4 md:p-6'
+            : 'space-y-3'
         }
       >
+        <TabStrip
+          ariaLabel="Submenu master formasi"
+          tabs={FORMATION_TABS}
+          activeId={sheet.view}
+          onChange={(tabId) => sheet.setView(tabId as typeof sheet.view)}
+          actions={
+            <>
+              <SecondaryButton onClick={() => sheet.setExpanded(!sheet.expanded)}>
+                {sheet.expanded ? 'Tutup Layar Penuh' : 'Layar Penuh'}
+              </SecondaryButton>
+              {canExport && (
+                <SecondaryButton onClick={() => void sheet.exportSheet()}>
+                  <Icon name="download" className="h-3.5! w-3.5!" />
+                  Ekspor Laporan
+                </SecondaryButton>
+              )}
+              {canCreate && (
+                <PrimaryButton onClick={sheet.openAddModal}>
+                  <Icon name="plus" className="h-3.5! w-3.5!" />
+                  Tambah Formasi
+                </PrimaryButton>
+              )}
+            </>
+          }
+        />
+
         <Card className="overflow-hidden">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3">
+          <div className="ds-card-header">
             <div>
-              <h2 className="text-sm font-semibold">Pengawakan SOTK 0337</h2>
+              <h2 className="text-sm font-semibold text-text-primary">Pengawakan SOTK 0337</h2>
               <p className="text-xs text-text-secondary">
                 {sheet.summary.activeFormations.toLocaleString('id-ID')} formasi aktif ·{' '}
                 {sheet.summary.filledFormations.toLocaleString('id-ID')} terisi ·{' '}
@@ -70,48 +105,6 @@ export function FormationSheet({
                   : ''}
               </p>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => sheet.setExpanded(!sheet.expanded)}
-              >
-                {sheet.expanded ? 'Tutup layar penuh' : 'Layar penuh'}
-              </Button>
-              {can('reports:export') && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => void sheet.exportSheet()}
-                >
-                  <Icon name="download" className="h-4! w-4!" />
-                  Ekspor
-                </Button>
-              )}
-            </div>
-          </div>
-
-          <div className="flex flex-wrap gap-2 border-b border-border px-4 py-2.5">
-            {[
-              { id: 'all', label: 'Semua Formasi', icon: 'grid' },
-              { id: 'kosong', label: 'Kosong per Level', icon: 'users' },
-              { id: 'rekap', label: 'Rekap Kelompok', icon: 'brief' },
-              { id: 'riwayat', label: 'Riwayat Aksi', icon: 'history' },
-            ].map((tab) => (
-              <Button
-                key={tab.id}
-                variant="unstyled"
-                onClick={() => sheet.setView(tab.id as typeof sheet.view)}
-                className={`min-h-9 gap-2 rounded-lg px-3 text-xs font-medium transition ${
-                  sheet.view === tab.id
-                    ? 'bg-primary-soft text-primary font-semibold'
-                    : 'text-text-secondary hover:bg-surface-warm hover:text-text-primary'
-                }`}
-              >
-                <Icon name={tab.icon} className="h-4! w-4!" />
-                {tab.label}
-              </Button>
-            ))}
           </div>
 
           {sheet.view === 'kosong' && (
@@ -128,8 +121,7 @@ export function FormationSheet({
                 ))}
               </div>
               <div className="flex justify-end">
-                <Button
-                  variant="outline"
+                <SecondaryButton
                   size="sm"
                   onClick={() => {
                     sheet.setOccupancyFilter('vacant');
@@ -137,36 +129,34 @@ export function FormationSheet({
                   }}
                 >
                   Tampilkan Semua Formasi Kosong di Tabel
-                </Button>
+                </SecondaryButton>
               </div>
             </div>
           )}
 
           {sheet.view === 'rekap' && (
-            <div className="overflow-x-auto p-4">
+            <div className="ds-table-scroll">
               <DataTable density="compact">
-                <thead className="bg-table-header text-[11px] text-text-muted">
+                <thead>
                   <tr>
                     {['Kelompok Posisi', 'Total', 'Terisi', 'Kosong', 'Sifat Kelompok'].map(
                       (h) => (
-                        <TableHeader key={h} className="py-2.5 font-semibold">
-                          {h}
-                        </TableHeader>
+                        <TableHeader key={h}>{h}</TableHeader>
                       ),
                     )}
                   </tr>
                 </thead>
                 <tbody>
                   {sheet.summary.groupRecap.map((grp) => (
-                    <tr key={grp.groupName} className="border-t border-border hover:bg-surface-warm">
-                      <td className="font-medium">{grp.groupName}</td>
-                      <td>{grp.total}</td>
-                      <td className="text-success-text">{grp.filled}</td>
-                      <td className="font-semibold text-primary">{grp.vacant}</td>
+                    <tr key={grp.groupName}>
+                      <td className="font-semibold text-text-primary">{grp.groupName}</td>
+                      <td className="tabular-nums">{grp.total}</td>
+                      <td className="tabular-nums text-success-text">{grp.filled}</td>
+                      <td className="font-semibold tabular-nums text-primary">{grp.vacant}</td>
                       <td>
-                        <Badge tone={grp.expandable ? 'green' : 'gray'}>
+                        <StatusBadge tone={grp.expandable ? 'green' : 'gray'}>
                           {grp.expandable ? 'Dinamis (Dapat Ditambah)' : 'Tetap SOTK'}
-                        </Badge>
+                        </StatusBadge>
                       </td>
                     </tr>
                   ))}
@@ -181,20 +171,20 @@ export function FormationSheet({
                 <EmptyState message="Belum ada aktivitas perubahan formasi tercatat." />
               ) : (
                 sheet.events.map((ev) => {
-                  const meta = getHistoryEventMeta(ev.eventType);
+                  const evMeta = getHistoryEventMeta(ev.eventType);
                   return (
                     <div
                       key={ev.id}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface-warm/60 px-4 py-2.5 text-xs"
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface-warm/60 px-4 py-2.5 text-xs"
                     >
                       <div className="flex flex-wrap items-center gap-2">
-                        <Badge tone={meta.tone}>{meta.label}</Badge>
+                        <StatusBadge tone={evMeta.tone}>{evMeta.label}</StatusBadge>
                         <span className="font-semibold text-primary">
                           {ev.formationCode || 'SOTK'}
                         </span>
-                        <span>· {ev.text}</span>
+                        <span className="text-text-primary">· {ev.text}</span>
                       </div>
-                      <span className="text-text-secondary">{ev.date}</span>
+                      <span className="text-text-secondary tabular-nums">{ev.date}</span>
                     </div>
                   );
                 })
@@ -204,12 +194,12 @@ export function FormationSheet({
 
           {sheet.view === 'all' && (
             <>
-              <div className="flex flex-wrap items-center gap-2.5 border-b border-border p-4">
+              <div className="ds-filter-toolbar">
                 <SearchInput
                   value={sheet.search}
                   onChange={(e) => sheet.setSearch(e.target.value)}
                   placeholder="Cari nama, NIP, kelompok, atau lokasi kerja..."
-                  className="min-w-[220px] flex-1"
+                  wrapperClassName="w-full min-w-[260px] md:flex-[1.4]"
                 />
                 <Select
                   label="Kelompok posisi"
@@ -219,6 +209,8 @@ export function FormationSheet({
                     { value: 'all', label: 'Semua kelompok' },
                     ...sheet.options.groups.map((g) => ({ value: g, label: g })),
                   ]}
+                  className="w-full sm:w-[180px]"
+                  selectClassName="w-full truncate"
                 />
                 <Select
                   label="Level"
@@ -228,6 +220,8 @@ export function FormationSheet({
                     { value: 'all', label: 'Semua level' },
                     ...sheet.options.levels.map((l) => ({ value: l, label: `Level ${l}` })),
                   ]}
+                  className="w-full sm:w-[145px]"
+                  selectClassName="w-full"
                 />
                 <Select
                   label="Unit posisi"
@@ -242,6 +236,8 @@ export function FormationSheet({
                           ...sheet.options.units.map((u) => ({ value: u, label: u })),
                         ]
                   }
+                  className="w-full sm:w-[155px]"
+                  selectClassName="w-full truncate"
                 />
                 <Select
                   label="Keterisian"
@@ -255,8 +251,10 @@ export function FormationSheet({
                     { value: 'vacant', label: 'Kosong' },
                     { value: 'zero', label: 'Formasi 0' },
                   ]}
+                  className="w-full sm:w-[155px]"
+                  selectClassName="w-full"
                 />
-                <label className="flex items-center gap-1.5 text-xs text-text-secondary">
+                <label className="flex items-center gap-1.5 text-xs text-text-muted">
                   <Input
                     type="checkbox"
                     checked={sheet.includeArchived}
@@ -268,18 +266,19 @@ export function FormationSheet({
                   />
                   Tampilkan arsip
                 </label>
-                {sheet.hasActiveFilters && (
-                  <Button variant="ghost" size="sm" onClick={sheet.resetFilters}>
-                    Reset
-                  </Button>
-                )}
+                <Button
+                  variant="outline"
+                  disabled={!sheet.hasActiveFilters}
+                  onClick={sheet.resetFilters}
+                  className="w-full shrink-0 sm:w-auto"
+                >
+                  <Icon name="refresh" className="h-3.5! w-3.5!" />
+                  Reset
+                </Button>
               </div>
 
               {sheet.loadError && (
-                <div
-                  role="alert"
-                  className="m-4 rounded-lg border border-toast-border bg-danger-soft px-4 py-3 text-xs text-danger"
-                >
+                <div role="alert" className="ds-alert-error m-4">
                   {sheet.loadError}
                 </div>
               )}
@@ -287,14 +286,14 @@ export function FormationSheet({
               {sheet.loading ? (
                 <LoadingState label="Memuat Master Formasi SOTK 0337..." />
               ) : (
-                <div className="overflow-x-auto">
-                  <DataTable density="sheet">
+                <div className="ds-table-scroll">
+                  <DataTable density="sheet" className="ds-sheet-table min-w-[1040px]">
                     <colgroup>
-                      {SHEET_COLUMN_WIDTHS.map((w, idx) => (
-                        <col key={idx} style={{ width: `${w}%` }} />
+                      {SHEET_COLUMN_LABELS.map((_, idx) => (
+                        <col key={idx} />
                       ))}
                     </colgroup>
-                    <thead className="bg-table-header text-[11px] text-text-muted">
+                    <thead>
                       <tr>
                         {SHEET_COLUMN_LABELS.map((label, idx) => (
                           <TableHeader
@@ -312,52 +311,57 @@ export function FormationSheet({
                         return (
                           <tr
                             key={row.id}
-                            className={`border-t border-border hover:bg-surface-warm ${
-                              row.isArchived ? 'opacity-60' : ''
-                            }`}
+                            className={row.isArchived ? 'opacity-60' : undefined}
                           >
-                            <td className="font-medium break-words">
+                            <td className="font-semibold text-text-primary break-words">
                               {row.groupName}
                               {row.isExpandable && (
-                                <span className="mt-0.5 block text-[10px] text-primary">
+                                <span className="mt-0.5 block text-[10px] font-medium text-primary">
                                   Dinamis
                                 </span>
                               )}
                             </td>
-                            <td className="text-text-muted">{row.level}</td>
-                            <td className="break-words text-text-muted">{row.location0337}</td>
-                            <td className="break-words">{row.unitCode}</td>
-                            <td className="text-[11px] text-text-muted break-all">
+                            <td className="text-text-secondary">{row.level}</td>
+                            <td className="break-words text-text-secondary">{row.location0337}</td>
+                            <td className="break-words text-text-primary">{row.unitCode}</td>
+                            <td className="text-[11px] tabular-nums text-text-secondary whitespace-nowrap">
                               {row.nip || '—'}
                             </td>
-                            <td className="font-medium break-words">
+                            <td className="font-semibold text-text-primary break-words">
                               {row.employeeName || (
-                                <Badge tone={row.quota === 0 ? 'gray' : 'amber'}>
+                                <StatusBadge tone={row.quota === 0 ? 'gray' : 'amber'}>
                                   {row.quota === 0 ? 'FORMASI 0' : 'KOSONG'}
-                                </Badge>
+                                </StatusBadge>
                               )}
                             </td>
-                            <td className="text-text-muted break-words">
+                            <td className="text-text-secondary break-words">
                               {row.employeeUnit || (isVacant ? '—' : row.unitCode)}
                             </td>
-                            <td className="text-[11px] text-text-muted">
+                            <td className="text-[11px] text-text-secondary">
                               {row.functionalLevel || '—'}
                             </td>
                             <td className="text-[11px] break-words">
                               {row.isArchived ? (
-                                <Badge tone="gray">Diarsipkan</Badge>
+                                <StatusBadge tone="gray">Diarsipkan</StatusBadge>
+                              ) : row.employeeStatus ? (
+                                <StatusBadge tone="green">{row.employeeStatus}</StatusBadge>
+                              ) : row.quota === 0 ? (
+                                'FORMASI 0'
                               ) : (
-                                row.employeeStatus || (row.quota === 0 ? 'FORMASI 0' : '—')
+                                '—'
                               )}
                             </td>
-                            <td className="text-[11px] text-text-secondary">
+                            <td className="text-[11px] tabular-nums text-text-secondary">
                               {row.code}
                             </td>
                             <td className="text-center">
                               <IconButton
-                                icon="more"
+                                icon="moreVertical"
                                 size="sm"
+                                variant="ghost"
+                                iconClassName="h-3.5! w-3.5!"
                                 label={`Kelola formasi ${row.sotkTitle}`}
+                                title="Detail, penempatan, & riwayat formasi"
                                 onClick={() => void sheet.openDetail(row)}
                               />
                             </td>
@@ -376,8 +380,8 @@ export function FormationSheet({
                 page={sheet.meta.page}
                 pageSize={sheet.meta.pageSize}
                 totalItems={sheet.meta.total}
-                summaryLabel={`${sheet.meta.total.toLocaleString('id-ID')} posisi formasi`}
                 onPageChange={sheet.setPage}
+                onPageSizeChange={sheet.setPageSize}
               />
             </>
           )}

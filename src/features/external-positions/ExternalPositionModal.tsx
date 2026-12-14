@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from 'react';
-import { Badge } from '@/components/ui/Badge';
+import { ConfirmationDialog } from '@/components/shared/ConfirmationDialog';
+import { StatusBadge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
+import { FormField } from '@/components/ui/FormField';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
 import { Select } from '@/components/ui/Select';
@@ -110,10 +112,7 @@ export function ExternalPositionFormModal({
     >
       <form onSubmit={handleSubmit} className="space-y-3.5">
         {error && (
-          <div
-            role="alert"
-            className="rounded-lg border border-toast-border bg-danger-soft px-3.5 py-2.5 text-xs text-danger"
-          >
+          <div role="alert" className="ds-alert-error">
             {error}
           </div>
         )}
@@ -128,10 +127,7 @@ export function ExternalPositionFormModal({
         )}
 
         <div className="grid gap-3 sm:grid-cols-3">
-          <div>
-            <label className="mb-1 block text-xs font-medium text-text-secondary" htmlFor="ext-nip">
-              NIP
-            </label>
+          <FormField label="NIP" htmlFor="ext-nip">
             <Input
               id="ext-nip"
               required
@@ -140,11 +136,8 @@ export function ExternalPositionFormModal({
               onChange={(e) => setNip(e.target.value)}
               placeholder="19870211-1"
             />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-text-secondary" htmlFor="ext-name">
-              Nama Dosen / Pegawai
-            </label>
+          </FormField>
+          <FormField label="Nama Dosen / Pegawai" htmlFor="ext-name">
             <Input
               id="ext-name"
               required
@@ -153,11 +146,8 @@ export function ExternalPositionFormModal({
               onChange={(e) => setEmployeeName(e.target.value)}
               placeholder="DR. ARIF BIJAKSANA"
             />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-text-secondary" htmlFor="ext-unit">
-              Unit Asal Tel-U
-            </label>
+          </FormField>
+          <FormField label="Unit Asal Tel-U" htmlFor="ext-unit">
             <Select
               id="ext-unit"
               label="Unit asal pegawai"
@@ -166,14 +156,11 @@ export function ExternalPositionFormModal({
               onChange={setHomeUnit}
               options={scopedUnit ? [scopedUnit] : [...SOTK_UNITS]}
             />
-          </div>
+          </FormField>
         </div>
 
         <div className="grid gap-3 sm:grid-cols-2">
-          <div>
-            <label className="mb-1 block text-xs font-medium text-text-secondary" htmlFor="ext-category">
-              Kategori Lembaga
-            </label>
+          <FormField label="Kategori Lembaga" htmlFor="ext-category">
             <Select
               id="ext-category"
               label="Kategori lembaga"
@@ -182,11 +169,8 @@ export function ExternalPositionFormModal({
               onChange={handleCategoryChange}
               options={['YPT', 'Instansi Lain']}
             />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-text-secondary" htmlFor="ext-org">
-              Nama Instansi / Lembaga
-            </label>
+          </FormField>
+          <FormField label="Nama Instansi / Lembaga" htmlFor="ext-org">
             <Input
               id="ext-org"
               required
@@ -195,11 +179,8 @@ export function ExternalPositionFormModal({
               onChange={(e) => setOrganization(e.target.value)}
               placeholder="Contoh: Yayasan Pendidikan Telkom (YPT)"
             />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-text-secondary" htmlFor="ext-role">
-              Jabatan Eksternal
-            </label>
+          </FormField>
+          <FormField label="Jabatan Eksternal" htmlFor="ext-role">
             <Input
               id="ext-role"
               required
@@ -208,11 +189,8 @@ export function ExternalPositionFormModal({
               onChange={(e) => setExternalRole(e.target.value)}
               placeholder="Contoh: Kepala Divisi / Anggota Pengawas"
             />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-text-secondary" htmlFor="ext-sk">
-              Nomor SK / Surat Tugas
-            </label>
+          </FormField>
+          <FormField label="Nomor SK / Surat Tugas" htmlFor="ext-sk">
             <Input
               id="ext-sk"
               required
@@ -221,14 +199,11 @@ export function ExternalPositionFormModal({
               onChange={(e) => setSkNumber(e.target.value)}
               placeholder="Contoh: SK.042/SDM-YPT/II/2025"
             />
-          </div>
+          </FormField>
         </div>
 
         <div className="grid gap-3 sm:grid-cols-3">
-          <div>
-            <label className="mb-1 block text-xs font-medium text-text-secondary" htmlFor="ext-start">
-              Tanggal Mulai
-            </label>
+          <FormField label="Tanggal Mulai" htmlFor="ext-start">
             <Input
               id="ext-start"
               type="date"
@@ -237,11 +212,8 @@ export function ExternalPositionFormModal({
               value={startDate}
               onChange={(e) => setStartDate(e.target.value)}
             />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-text-secondary" htmlFor="ext-end">
-              Tanggal Selesai
-            </label>
+          </FormField>
+          <FormField label="Tanggal Selesai" htmlFor="ext-end">
             <Input
               id="ext-end"
               type="date"
@@ -249,11 +221,8 @@ export function ExternalPositionFormModal({
               value={endDate}
               onChange={(e) => setEndDate(e.target.value)}
             />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-text-secondary" htmlFor="ext-status">
-              Status Penugasan
-            </label>
+          </FormField>
+          <FormField label="Status Penugasan" htmlFor="ext-status">
             <Select
               id="ext-status"
               label="Status penugasan"
@@ -262,13 +231,10 @@ export function ExternalPositionFormModal({
               onChange={(v) => setStatus(v as ExternalPositionStatus)}
               options={['Aktif', 'Selesai']}
             />
-          </div>
+          </FormField>
         </div>
 
-        <div>
-          <label className="mb-1 block text-xs font-medium text-text-secondary" htmlFor="ext-note">
-            Catatan (Opsional)
-          </label>
+        <FormField label="Catatan (Opsional)" htmlFor="ext-note">
           <Input
             id="ext-note"
             disabled={submitting}
@@ -276,7 +242,7 @@ export function ExternalPositionFormModal({
             onChange={(e) => setNote(e.target.value)}
             placeholder="Keterangan penugasan atau status dosen di unit asal..."
           />
-        </div>
+        </FormField>
 
         <div className="flex justify-end gap-3 border-t border-border pt-3.5">
           <Button variant="outline" disabled={submitting} onClick={onClose}>
@@ -325,9 +291,9 @@ export function ExternalPositionDetailModal({
             {item.externalRole}
           </p>
         </div>
-        <Badge tone={item.status === 'Aktif' ? 'green' : 'gray'}>
+        <StatusBadge tone={item.status === 'Aktif' ? 'green' : 'gray'}>
           {item.status}
-        </Badge>
+        </StatusBadge>
       </div>
 
       <section className="rounded-xl border border-border bg-surface p-4">
@@ -352,30 +318,14 @@ export function ExternalPositionDetailModal({
       </section>
 
       {confirmDelete && (
-        <div className="mt-4 rounded-xl border border-toast-border bg-danger-soft p-4 text-xs">
-          <p className="font-semibold text-danger">Hapus Catatan Penugasan Eksternal?</p>
-          <p className="mt-1 text-text-muted">
-            Tindakan ini akan menghapus entri penugasan eksternal ini dari database (tercatat pada audit log).
-          </p>
-          <div className="mt-3 flex justify-end gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={submitting}
-              onClick={() => setConfirmDelete(false)}
-            >
-              Batal
-            </Button>
-            <Button
-              variant="primary"
-              size="sm"
-              loading={submitting}
-              onClick={() => void onDelete()}
-            >
-              Ya, Hapus
-            </Button>
-          </div>
-        </div>
+        <ConfirmationDialog
+          title="Hapus Catatan Penugasan Eksternal?"
+          description="Tindakan ini akan menghapus entri penugasan eksternal ini dari database (tercatat pada audit log)."
+          confirmLabel="Ya, Hapus"
+          loading={submitting}
+          onCancel={() => setConfirmDelete(false)}
+          onConfirm={() => void onDelete()}
+        />
       )}
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3.5">

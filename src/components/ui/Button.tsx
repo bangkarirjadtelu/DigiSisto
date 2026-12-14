@@ -4,7 +4,7 @@ import { btn, ghost, primary } from '@/constants/appearance';
 export type ButtonVariant = 'primary' | 'outline' | 'ghost' | 'unstyled';
 export type ButtonSize = 'sm' | 'md';
 
-type Props = ButtonHTMLAttributes<HTMLButtonElement> & {
+export type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: ButtonVariant;
   size?: ButtonSize;
   loading?: boolean;
@@ -19,7 +19,7 @@ const variantClasses: Record<ButtonVariant, string> = {
 };
 
 const sizeClasses: Record<ButtonSize, string> = {
-  sm: 'min-h-9 px-3 text-xs',
+  sm: 'min-h-8 px-2.5 text-xs',
   md: '',
 };
 
@@ -32,7 +32,7 @@ export function Button({
   type = 'button',
   children,
   ...props
-}: Props) {
+}: ButtonProps) {
   const classes = [
     variantClasses[variant],
     variant !== 'unstyled' ? sizeClasses[size] : '',
@@ -52,4 +52,12 @@ export function Button({
       {children}
     </button>
   );
+}
+
+export function PrimaryButton(props: Omit<ButtonProps, 'variant'>) {
+  return <Button variant="primary" {...props} />;
+}
+
+export function SecondaryButton(props: Omit<ButtonProps, 'variant'>) {
+  return <Button variant="outline" {...props} />;
 }
