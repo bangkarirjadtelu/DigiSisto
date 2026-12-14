@@ -3,9 +3,9 @@ import { config as loadEnv } from 'dotenv';
 import { eq, sql } from 'drizzle-orm';
 import http from 'node:http';
 import * as XLSX from 'xlsx';
-import { withDirectDb } from '../db/index';
-import { employees, loginAttempts } from '../db/schema';
-import { dispatchApiRequest } from '../server/app';
+import { withDirectDb } from '../db/index.js';
+import { employees, loginAttempts } from '../db/schema.js';
+import { dispatchApiRequest } from '../server/app.js';
 
 loadEnv({ path: '.env.local', quiet: true });
 loadEnv({ path: '.env', quiet: true });

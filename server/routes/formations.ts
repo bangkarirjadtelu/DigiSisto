@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, gt, ilike, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { z } from 'zod';
-import { getDb, schema } from '../../db/index';
+import { getDb, schema } from '../../db/index.js';
 import {
   assertCsrfValid,
   assertPermission,
@@ -9,13 +9,13 @@ import {
   authenticateRequest,
   resolveUnitScope,
   writeAuditLog,
-} from '../lib/auth';
-import { HttpError, getClientIp, readJsonBody, sendJson } from '../lib/http';
+} from '../lib/auth.js';
+import { HttpError, getClientIp, readJsonBody, sendJson } from '../lib/http.js';
 import {
   ensureFormationGroup,
   ensureOrganizationalUnit,
   isExpandableFormationGroup,
-} from '../lib/lookups';
+} from '../lib/lookups.js';
 
 const createFormationSchema = z
   .object({

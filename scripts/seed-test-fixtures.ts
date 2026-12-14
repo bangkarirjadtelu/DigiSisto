@@ -1,6 +1,6 @@
 import { config as loadEnv } from 'dotenv';
-import { withDirectDb } from '../db/index';
-import { runMigrations } from '../db/migrate';
+import { withDirectDb } from '../db/index.js';
+import { runMigrations } from '../db/migrate.js';
 import {
   employees,
   externalAssignments,
@@ -8,14 +8,14 @@ import {
   formations,
   roles,
   users,
-} from '../db/schema';
+} from '../db/schema.js';
 import {
   ensureEmployeeStatus,
   ensureExternalPosition,
   ensureFormationGroup,
   ensureOrganizationalUnit,
-} from '../server/lib/lookups';
-import { hashPassword } from '../server/lib/security';
+} from '../server/lib/lookups.js';
+import { hashPassword } from '../server/lib/security.js';
 
 loadEnv({ path: '.env.local', quiet: true });
 loadEnv({ path: '.env', quiet: true });

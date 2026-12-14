@@ -1,8 +1,8 @@
 import { desc, eq, sql } from 'drizzle-orm';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { getDb, schema } from '../../db/index';
-import { assertPermission, authenticateRequest, resolveUnitScope } from '../lib/auth';
-import { HttpError, sendJson } from '../lib/http';
+import { getDb, schema } from '../../db/index.js';
+import { assertPermission, authenticateRequest, resolveUnitScope } from '../lib/auth.js';
+import { HttpError, sendJson } from '../lib/http.js';
 
 export async function handleHistoryRoute(
   req: IncomingMessage,

@@ -1,6 +1,6 @@
 import { config as loadEnv } from 'dotenv';
 import { and, eq, gt, isNull, sql } from 'drizzle-orm';
-import { withDirectDb } from '../db/index';
+import { withDirectDb } from '../db/index.js';
 import {
   employeeStatuses,
   employees,
@@ -12,7 +12,7 @@ import {
   positionHistory,
   roles,
   users,
-} from '../db/schema';
+} from '../db/schema.js';
 
 loadEnv({ path: '.env.local', quiet: true });
 loadEnv({ path: '.env', quiet: true });

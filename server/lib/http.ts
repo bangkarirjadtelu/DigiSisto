@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { ZodError, type ZodType } from 'zod';
-import { isHttpsRequest } from './security';
+import { isHttpsRequest } from './security.js';
 
 export const SESSION_COOKIE_NAME = 'digisisto_session';
 

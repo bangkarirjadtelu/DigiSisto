@@ -1,15 +1,15 @@
 import { desc, eq } from 'drizzle-orm';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { z } from 'zod';
-import { getDb, schema } from '../../db/index';
+import { getDb, schema } from '../../db/index.js';
 import {
   assertCsrfValid,
   assertPermission,
   authenticateRequest,
   writeAuditLog,
-} from '../lib/auth';
-import { HttpError, getClientIp, readJsonBody, sendJson } from '../lib/http';
-import { hashPassword } from '../lib/security';
+} from '../lib/auth.js';
+import { HttpError, getClientIp, readJsonBody, sendJson } from '../lib/http.js';
+import { hashPassword } from '../lib/security.js';
 
 const createUserSchema = z
   .object({

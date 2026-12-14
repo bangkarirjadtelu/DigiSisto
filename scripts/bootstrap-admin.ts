@@ -2,10 +2,10 @@ import { config as loadEnv } from 'dotenv';
 import { and, eq } from 'drizzle-orm';
 import readline from 'node:readline/promises';
 import { stdin as input, stdout as output } from 'node:process';
-import { withDirectDb } from '../db/index';
-import { runMigrations } from '../db/migrate';
-import { auditLogs, roles, users } from '../db/schema';
-import { hashPassword } from '../server/lib/security';
+import { withDirectDb } from '../db/index.js';
+import { runMigrations } from '../db/migrate.js';
+import { auditLogs, roles, users } from '../db/schema.js';
+import { hashPassword } from '../server/lib/security.js';
 
 loadEnv({ path: '.env.local', quiet: true });
 loadEnv({ path: '.env', quiet: true });

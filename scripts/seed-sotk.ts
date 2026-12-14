@@ -2,19 +2,19 @@ import { config as loadEnv } from 'dotenv';
 import { eq, sql } from 'drizzle-orm';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { withDirectDb } from '../db/index';
-import { runMigrations } from '../db/migrate';
+import { withDirectDb } from '../db/index.js';
+import { runMigrations } from '../db/migrate.js';
 import {
   employees,
   formationAssignments,
   formations,
   positionHistory,
-} from '../db/schema';
+} from '../db/schema.js';
 import {
   ensureEmployeeStatus,
   ensureFormationGroup,
   ensureOrganizationalUnit,
-} from '../server/lib/lookups';
+} from '../server/lib/lookups.js';
 
 loadEnv({ path: '.env.local', quiet: true });
 loadEnv({ path: '.env', quiet: true });

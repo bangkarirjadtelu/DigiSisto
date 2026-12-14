@@ -1,8 +1,8 @@
 import { config as loadEnv } from 'dotenv';
 import { migrate } from 'drizzle-orm/neon-serverless/migrator';
 import path from 'node:path';
-import { withDirectDb } from './index';
-import { roles, employeeStatuses } from './schema';
+import { withDirectDb } from './index.js';
+import { roles, employeeStatuses } from './schema.js';
 
 loadEnv({ path: '.env.local', quiet: true });
 loadEnv({ path: '.env', quiet: true });

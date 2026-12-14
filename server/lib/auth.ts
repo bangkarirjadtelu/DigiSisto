@@ -1,19 +1,19 @@
 import { and, desc, eq, gte, isNull, sql } from 'drizzle-orm';
 import type { IncomingMessage } from 'node:http';
-import { getDb, schema } from '../../db/index';
+import { getDb, schema } from '../../db/index.js';
 import {
   HttpError,
   SESSION_COOKIE_NAME,
   getClientIp,
   parseCookies,
-} from './http';
+} from './http.js';
 import {
   generateOpaqueToken,
   getAllowedOrigins,
   getSessionTtlMs,
   hashSessionToken,
   safeCompareStrings,
-} from './security';
+} from './security.js';
 
 export type RoleCode = 'super_admin' | 'admin_sdm' | 'operator' | 'viewer';
 

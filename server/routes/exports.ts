@@ -1,20 +1,20 @@
 import { and, asc, eq, gt, ilike, isNotNull, isNull, or } from 'drizzle-orm';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { getDb, schema } from '../../db/index';
+import { getDb, schema } from '../../db/index.js';
 import {
   assertPermission,
   authenticateRequest,
   resolveUnitScope,
   writeAuditLog,
-} from '../lib/auth';
-import { buildCsvDocument } from '../lib/csv';
-import { buildXlsxBuffer } from '../lib/exportWorkbook';
+} from '../lib/auth.js';
+import { buildCsvDocument } from '../lib/csv.js';
+import { buildXlsxBuffer } from '../lib/exportWorkbook.js';
 import {
   HttpError,
   getClientIp,
   sendBinaryDownload,
   sendTextDownload,
-} from '../lib/http';
+} from '../lib/http.js';
 
 const XLSX_MIME =
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';

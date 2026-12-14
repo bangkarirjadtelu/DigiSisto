@@ -3,7 +3,7 @@ import { and, desc, eq, inArray } from 'drizzle-orm';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import * as XLSX from 'xlsx';
 import { z } from 'zod';
-import { getDb, schema } from '../../db/index';
+import { getDb, schema } from '../../db/index.js';
 import {
   assertCsrfValid,
   assertPermission,
@@ -11,10 +11,10 @@ import {
   authenticateRequest,
   resolveUnitScope,
   writeAuditLog,
-} from '../lib/auth';
-import { HttpError, getClientIp, readJsonBody, sendJson } from '../lib/http';
-import { ensureEmployeeStatus, ensureOrganizationalUnit } from '../lib/lookups';
-import { resolveUnitCodeFromExcelFields } from '../lib/sotkUnitMapper';
+} from '../lib/auth.js';
+import { HttpError, getClientIp, readJsonBody, sendJson } from '../lib/http.js';
+import { ensureEmployeeStatus, ensureOrganizationalUnit } from '../lib/lookups.js';
+import { resolveUnitCodeFromExcelFields } from '../lib/sotkUnitMapper.js';
 
 const MAX_EXCEL_BYTES = 10 * 1024 * 1024; // 10 MB
 

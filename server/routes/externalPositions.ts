@@ -1,7 +1,7 @@
 import { and, desc, eq, ilike, or, sql } from 'drizzle-orm';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { z } from 'zod';
-import { getDb, schema } from '../../db/index';
+import { getDb, schema } from '../../db/index.js';
 import {
   assertCsrfValid,
   assertPermission,
@@ -9,9 +9,9 @@ import {
   authenticateRequest,
   resolveUnitScope,
   writeAuditLog,
-} from '../lib/auth';
-import { HttpError, getClientIp, readJsonBody, sendJson } from '../lib/http';
-import { ensureExternalPosition } from '../lib/lookups';
+} from '../lib/auth.js';
+import { HttpError, getClientIp, readJsonBody, sendJson } from '../lib/http.js';
+import { ensureExternalPosition } from '../lib/lookups.js';
 
 const createExternalSchema = z
   .object({

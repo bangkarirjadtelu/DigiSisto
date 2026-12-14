@@ -1,7 +1,7 @@
 import { and, eq, isNull, or } from 'drizzle-orm';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { z } from 'zod';
-import { getDb, schema } from '../../db/index';
+import { getDb, schema } from '../../db/index.js';
 import {
   assertCsrfValid,
   authenticateRequest,
@@ -9,7 +9,7 @@ import {
   createUserSession,
   recordLoginAttempt,
   writeAuditLog,
-} from '../lib/auth';
+} from '../lib/auth.js';
 import {
   HttpError,
   SESSION_COOKIE_NAME,
@@ -19,8 +19,8 @@ import {
   readJsonBody,
   sendJson,
   serializeSessionCookie,
-} from '../lib/http';
-import { getSessionTtlMs, hashSessionToken, verifyPassword } from '../lib/security';
+} from '../lib/http.js';
+import { getSessionTtlMs, hashSessionToken, verifyPassword } from '../lib/security.js';
 
 const loginSchema = z
   .object({

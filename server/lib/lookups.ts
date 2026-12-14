@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm';
 import type { NeonDatabase } from 'drizzle-orm/neon-serverless';
-import * as schema from '../../db/schema';
+import * as schema from '../../db/schema.js';
 
 type DbExecutor = NeonDatabase<typeof schema>;
 

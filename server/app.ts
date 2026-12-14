@@ -1,16 +1,16 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { HttpError, handleRouteError } from './lib/http';
-import { applySecurityHeaders } from './lib/security';
-import { handleAuthRoute } from './routes/auth';
-import { handleDashboardRoute } from './routes/dashboard';
-import { handleEmployeesRoute } from './routes/employees';
-import { handleExportsRoute } from './routes/exports';
-import { handleExternalPositionsRoute } from './routes/externalPositions';
-import { handleFormationsRoute } from './routes/formations';
-import { handleHealthRoute } from './routes/health';
-import { handleHistoryRoute } from './routes/history';
-import { handleImportsRoute } from './routes/imports';
-import { handleUsersRoute } from './routes/users';
+import { HttpError, handleRouteError } from './lib/http.js';
+import { applySecurityHeaders } from './lib/security.js';
+import { handleAuthRoute } from './routes/auth.js';
+import { handleDashboardRoute } from './routes/dashboard.js';
+import { handleEmployeesRoute } from './routes/employees.js';
+import { handleExportsRoute } from './routes/exports.js';
+import { handleExternalPositionsRoute } from './routes/externalPositions.js';
+import { handleFormationsRoute } from './routes/formations.js';
+import { handleHealthRoute } from './routes/health.js';
+import { handleHistoryRoute } from './routes/history.js';
+import { handleImportsRoute } from './routes/imports.js';
+import { handleUsersRoute } from './routes/users.js';
 
 export async function dispatchApiRequest(
   req: IncomingMessage,
@@ -35,7 +35,7 @@ export async function dispatchApiRequest(
     const pathParam = url.searchParams.get('path');
     let pathname = url.pathname;
 
-    if (pathParam && (pathname === '/api' || pathname === '/api/index')) {
+    if (pathParam && (pathname === '/api' || pathname === '/api/index' || pathname === '/api/index.ts')) {
       pathname = `/api/${pathParam.replace(/^\/+/, '')}`;
     }
 

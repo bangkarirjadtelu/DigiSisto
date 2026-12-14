@@ -1,7 +1,7 @@
 import { Pool, neonConfig } from '@neondatabase/serverless';
 import { drizzle, type NeonDatabase } from 'drizzle-orm/neon-serverless';
 import ws from 'ws';
-import * as schema from './schema';
+import * as schema from './schema.js';
 
 if (typeof globalThis.WebSocket === 'undefined') {
   neonConfig.webSocketConstructor = ws;
