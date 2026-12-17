@@ -1,4 +1,5 @@
 import { useSearchParams } from 'react-router';
+import { EmployeeAgeCell, RemainingRetirementCell } from '@/components/shared/RetirementCells';
 import { TabStrip } from '@/components/shared/TabStrip';
 import { StatusBadge, type BadgeTone } from '@/components/ui/Badge';
 import { Button, PrimaryButton, SecondaryButton } from '@/components/ui/Button';
@@ -15,18 +16,25 @@ import { units as allUnits } from '@/constants/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { useWorkforce } from '@/context/WorkforceContext';
 import { ExcelImportPanel } from '@/features/excel-import/ExcelImportPanel';
+import {
+  RETIREMENT_FILTER_OPTIONS,
+  calculateRetirementSummary,
+  type RetirementFilterKey,
+} from '@/utils/retirement';
 
 const COLUMNS = [
-  { label: 'No', className: 'w-11 pl-4 text-center whitespace-nowrap' },
-  { label: 'NIP', className: 'w-[104px] whitespace-nowrap' },
-  { label: 'Nama Lengkap', className: 'min-w-[170px] whitespace-nowrap' },
-  { label: 'Jabatan Struktural', className: 'min-w-[200px]' },
-  { label: 'Level', className: 'w-[84px] whitespace-nowrap' },
-  { label: 'Unit Kerja', className: 'w-[88px] whitespace-nowrap' },
-  { label: 'Fungsional', className: 'w-[92px] whitespace-nowrap' },
-  { label: 'Lokasi Kerja', className: 'min-w-[185px]' },
-  { label: 'Status Pegawai', className: 'w-[176px] text-center whitespace-nowrap' },
-  { label: 'Aksi', className: 'w-12 pr-4 text-center whitespace-nowrap' },
+  { label: 'No', className: 'text-center' },
+  { label: 'NIP', className: '' },
+  { label: 'Nama Lengkap', className: '' },
+  { label: 'Jabatan Struktural', className: '' },
+  { label: 'Level', className: '' },
+  { label: 'Unit Kerja', className: '' },
+  { label: 'Fungsional', className: '' },
+  { label: 'Lokasi Kerja', className: '' },
+  { label: 'Status Pegawai', className: 'text-center' },
+  { label: 'Usia', className: 'text-center' },
+  { label: 'Sisa Masa Purna', className: '' },
+  { label: 'Aksi', className: 'text-center' },
 ];
 
 function getStatusTone(status: string): BadgeTone {
@@ -59,6 +67,8 @@ export function EmployeesPage() {
     setStatus,
     job,
     setJob,
+    retirementFilter,
+    setRetirementFilter,
     setDetail,
     setAddingEmployee,
     exportData,
@@ -86,13 +96,15 @@ export function EmployeesPage() {
     Boolean(query.trim()) ||
     (!scopedOperatorUnit && unit !== allUnits[0]) ||
     job !== 'Semua Jabatan' ||
-    status !== 'Semua Status';
+    status !== 'Semua Status' ||
+    retirementFilter !== 'all';
 
   const handleResetFilters = () => {
     if (!scopedOperatorUnit) setUnit(allUnits[0]);
     setQuery('');
     setJob('Semua Jabatan');
     setStatus('Semua Status');
+    setRetirementFilter('all');
     setPagination(1);
   };
 
@@ -179,6 +191,17 @@ export function EmployeesPage() {
               className="w-full sm:w-[175px]"
               selectClassName="w-full truncate"
             />
+            <Select
+              label="Filter masa purna"
+              value={retirementFilter}
+              onChange={(nextRetirement) => {
+                setRetirementFilter(nextRetirement as RetirementFilterKey);
+                setPagination(1);
+              }}
+              options={RETIREMENT_FILTER_OPTIONS}
+              className="w-full sm:w-[175px]"
+              selectClassName="w-full truncate"
+            />
             <Button
               variant="outline"
               disabled={!hasActiveFilters}
@@ -200,7 +223,12 @@ export function EmployeesPage() {
             <LoadingState label="Memuat data pegawai dari database..." />
           ) : (
             <div className="ds-table-scroll">
-              <DataTable density="compact" className="min-w-[1040px]">
+              <DataTable density="sheet" className="ds-employees-table table-fixed min-w-[980px]">
+                <colgroup>
+                  {COLUMNS.map((col) => (
+                    <col key={col.label} />
+                  ))}
+                </colgroup>
                 <thead>
                   <tr>
                     {COLUMNS.map((col) => (
@@ -211,44 +239,57 @@ export function EmployeesPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {shownEmployees.map((e, idx) => (
-                    <tr key={e.id || e.nip}>
-                      <td className="pl-4! text-center font-medium text-text-muted tabular-nums">
-                        {startIndex + idx + 1}
-                      </td>
-                      <td className="text-xs font-medium text-text-muted tabular-nums whitespace-nowrap">
-                        {e.nip}
-                      </td>
-                      <td className="font-semibold text-text-primary break-words">{e.name}</td>
-                      <td className="max-w-[240px] text-text-primary leading-snug break-words">
-                        {e.job}
-                      </td>
-                      <td className="text-text-muted whitespace-nowrap">{e.level}</td>
-                      <td className="font-medium text-text-primary whitespace-nowrap">{e.unit}</td>
-                      <td className="text-text-muted whitespace-nowrap">
-                        {e.functional || '—'}
-                      </td>
-                      <td className="max-w-[230px] text-text-primary leading-snug break-words">
-                        {e.location}
-                      </td>
-                      <td className="text-center whitespace-nowrap">
-                        <StatusBadge tone={getStatusTone(e.status)}>
-                          {e.status}
-                        </StatusBadge>
-                      </td>
-                      <td className="pr-4! text-center whitespace-nowrap">
-                        <IconButton
-                          icon="moreVertical"
-                          size="sm"
-                          variant="ghost"
-                          iconClassName="h-3.5! w-3.5!"
-                          label={`Kelola detail ${e.name}`}
-                          title="Lihat detail & kelola pegawai"
-                          onClick={() => setDetail(e)}
-                        />
-                      </td>
-                    </tr>
-                  ))}
+                  {shownEmployees.map((e, idx) => {
+                    const retirement = calculateRetirementSummary({
+                      birthDate: e.birthDate,
+                      statusName: e.status,
+                      functionalLevel: e.functional,
+                    });
+                    return (
+                      <tr key={e.id || e.nip}>
+                        <td className="text-center font-medium text-text-muted tabular-nums">
+                          {startIndex + idx + 1}
+                        </td>
+                        <td className="text-[11px] font-medium text-text-muted tabular-nums break-words">
+                          {e.nip}
+                        </td>
+                        <td className="font-semibold text-text-primary break-words">{e.name}</td>
+                        <td className="text-text-primary leading-snug break-words">
+                          {e.job}
+                        </td>
+                        <td className="text-text-muted leading-snug break-words">{e.level}</td>
+                        <td className="font-medium text-text-primary break-words">{e.unit}</td>
+                        <td className="text-text-muted break-words">
+                          {e.functional || '—'}
+                        </td>
+                        <td className="text-text-primary leading-snug break-words">
+                          {e.location}
+                        </td>
+                        <td className="text-center">
+                          <StatusBadge tone={getStatusTone(e.status)}>
+                            {e.status}
+                          </StatusBadge>
+                        </td>
+                        <td className="text-center">
+                          <EmployeeAgeCell summary={retirement} />
+                        </td>
+                        <td>
+                          <RemainingRetirementCell summary={retirement} />
+                        </td>
+                        <td className="text-center">
+                          <IconButton
+                            icon="moreVertical"
+                            size="sm"
+                            variant="ghost"
+                            iconClassName="h-3.5! w-3.5!"
+                            label={`Kelola detail ${e.name}`}
+                            title="Lihat detail & kelola pegawai"
+                            onClick={() => setDetail(e)}
+                          />
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </DataTable>
               {!shownEmployees.length && (

@@ -2,6 +2,7 @@ export type Employee = {
   id?: string;
   nip: string;
   name: string;
+  birthDate?: string | null;
   job: string;
   unit: string;
   level: string;
@@ -139,6 +140,30 @@ export interface DashboardSummaryData {
     actor: string;
     createdAt: string;
   }>;
+  retirement?: {
+    counts: {
+      retired: number;
+      withinOneYear: number;
+      oneToThreeYears: number;
+      beyondThreeYears: number;
+      missingBirthDate: number;
+      notApplicable: number;
+      eligibleWithBirthDate: number;
+    };
+    upcomingEmployees: Array<{
+      id: string;
+      nip: string;
+      name: string;
+      unitCode: string;
+      statusName: string;
+      functionalLevel: string;
+      ageYears: number | null;
+      retirementAge: number | null;
+      remainingLabel: string;
+      detailLabel: string;
+      tone: 'red' | 'amber' | 'neutral';
+    }>;
+  };
 }
 
 export interface ApiPaginationMeta {

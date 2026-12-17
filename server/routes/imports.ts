@@ -15,8 +15,34 @@ import {
 import { HttpError, getClientIp, readJsonBody, sendJson } from '../lib/http.js';
 import { ensureEmployeeStatus, ensureOrganizationalUnit } from '../lib/lookups.js';
 import { resolveUnitCodeFromExcelFields } from '../lib/sotkUnitMapper.js';
+import { formatBirthDateId, parseBirthDateToIso } from '../../src/utils/retirement.js';
+import {
+  IMPORT_FIELD_SPECS,
+  normalizeImportHeader,
+  resolveAutoColumnMapping,
+  type DetectedExcelHeader,
+  type ImportColumnMapping,
+} from '../../src/utils/importMapping.js';
 
 const MAX_EXCEL_BYTES = 10 * 1024 * 1024; // 10 MB
+
+const columnMappingSchema = z
+  .object({
+    nip: z.string().max(120).optional(),
+    name: z.string().max(120).optional(),
+    birthDate: z.string().max(120).optional(),
+    structuralPosition: z.string().max(120).optional(),
+    functionalLevel: z.string().max(120).optional(),
+    statusName: z.string().max(120).optional(),
+    explicitUnit: z.string().max(120).optional(),
+    lokasiSotk: z.string().max(120).optional(),
+    workLocation: z.string().max(120).optional(),
+    level1: z.string().max(120).optional(),
+    level2: z.string().max(120).optional(),
+    level3: z.string().max(120).optional(),
+  })
+  .strict()
+  .optional();
 
 const previewUploadSchema = z
   .object({
@@ -27,6 +53,7 @@ const previewUploadSchema = z
       .max(255)
       .regex(/\.(xlsx|xls)$/i, 'Hanya file Excel (.xlsx atau .xls) yang diperbolehkan.'),
     contentBase64: z.string().min(16, 'Konten file kosong atau tidak valid.'),
+    columnMapping: columnMappingSchema,
   })
   .strict();
 
@@ -51,6 +78,7 @@ interface ParsedExcelRow {
   rowNumber: number;
   nip: string;
   name: string;
+  birthDate: string | null;
   unitCode: string;
   structuralPosition: string;
   functionalLevel: string;
@@ -79,18 +107,15 @@ function hasValidSpreadsheetSignature(filename: string, buffer: Buffer): boolean
   return false;
 }
 
-function normalizeHeader(raw: string): string {
-  return raw
-    .trim()
-    .toUpperCase()
-    .replace(/[^A-Z0-9]+/g, ' ')
-    .trim();
-}
-
-function pickCell(record: Record<string, unknown>, candidates: string[]): string {
+function pickMappedCell(record: Record<string, unknown>, mappedHeader: string): string {
+  if (!mappedHeader) return '';
+  if (Object.prototype.hasOwnProperty.call(record, mappedHeader)) {
+    const direct = record[mappedHeader];
+    return direct === null || direct === undefined ? '' : String(direct).trim();
+  }
+  const normTarget = normalizeImportHeader(mappedHeader);
   for (const key of Object.keys(record)) {
-    const norm = normalizeHeader(key);
-    if (candidates.includes(norm)) {
+    if (normalizeImportHeader(key) === normTarget) {
       const value = record[key];
       return value === null || value === undefined ? '' : String(value).trim();
     }
@@ -106,30 +131,82 @@ function normCompare(val: string | null | undefined): string {
     .toUpperCase();
 }
 
-const NIP_HEADERS = ['NIP', 'NO PEGAWAI', 'NOMOR INDUK PEGAWAI'];
-const NAME_HEADERS = ['NAMA', 'NAMA LENGKAP', 'NAMA PEGAWAI'];
+const NIP_ALIASES = IMPORT_FIELD_SPECS.find((s) => s.key === 'nip')?.aliases ?? ['NIP'];
+const NAME_ALIASES = IMPORT_FIELD_SPECS.find((s) => s.key === 'name')?.aliases ?? ['NAMA'];
 
-function extractRowsUsingDetectedHeader(worksheet: XLSX.WorkSheet): Record<string, unknown>[] {
+function extractHeadersAndRows(
+  worksheet: XLSX.WorkSheet,
+  overrides?: ImportColumnMapping,
+): {
+  headerRowNumber: number;
+  excelHeaders: DetectedExcelHeader[];
+  rawObjects: Record<string, unknown>[];
+} {
   const matrix = XLSX.utils.sheet_to_json<unknown[]>(worksheet, {
     header: 1,
     defval: '',
     raw: false,
   });
-  let headerRowIndex = 0;
+
+  const nipNorms = new Set([
+    ...NIP_ALIASES.map(normalizeImportHeader),
+    ...(overrides?.nip ? [normalizeImportHeader(overrides.nip)] : []),
+  ]);
+  const nameNorms = new Set([
+    ...NAME_ALIASES.map(normalizeImportHeader),
+    ...(overrides?.name ? [normalizeImportHeader(overrides.name)] : []),
+  ]);
+
+  let headerRowIndex = -1;
   for (let i = 0; i < Math.min(15, matrix.length); i += 1) {
-    const cells = (matrix[i] || []).map((c) => normalizeHeader(String(c ?? '')));
-    const hasNip = cells.some((h) => NIP_HEADERS.includes(h));
-    const hasName = cells.some((h) => NAME_HEADERS.includes(h));
+    const cells = (matrix[i] || []).map((c) => normalizeImportHeader(String(c ?? '')));
+    const hasNip = cells.some((h) => Boolean(h) && nipNorms.has(h));
+    const hasName = cells.some((h) => Boolean(h) && nameNorms.has(h));
     if (hasNip && hasName) {
       headerRowIndex = i;
       break;
     }
   }
-  return XLSX.utils.sheet_to_json<Record<string, unknown>>(worksheet, {
+
+  if (headerRowIndex < 0) {
+    headerRowIndex = 0;
+    for (let i = 0; i < Math.min(15, matrix.length); i += 1) {
+      const nonEmptyCount = (matrix[i] || []).filter((c) => String(c ?? '').trim().length > 0).length;
+      if (nonEmptyCount >= 3) {
+        headerRowIndex = i;
+        break;
+      }
+    }
+  }
+
+  const rawObjects = XLSX.utils.sheet_to_json<Record<string, unknown>>(worksheet, {
     range: headerRowIndex,
     defval: '',
     raw: false,
   });
+
+  const headerKeys = Object.keys(rawObjects[0] || {}).filter(
+    (key) => key.trim() !== '' && !key.startsWith('__EMPTY'),
+  );
+
+  const excelHeaders: DetectedExcelHeader[] = headerKeys.map((name) => {
+    let sample = '';
+    for (let i = 0; i < Math.min(15, rawObjects.length); i += 1) {
+      const rawVal = rawObjects[i]?.[name];
+      const strVal = rawVal === null || rawVal === undefined ? '' : String(rawVal).trim();
+      if (strVal) {
+        sample = strVal.length > 48 ? `${strVal.slice(0, 45)}...` : strVal;
+        break;
+      }
+    }
+    return { name, sample };
+  });
+
+  return {
+    headerRowNumber: headerRowIndex + 1,
+    excelHeaders,
+    rawObjects,
+  };
 }
 
 export async function handleImportsRoute(
@@ -224,7 +301,10 @@ export async function handleImportsRoute(
     }
 
     const worksheet = workbook.Sheets[firstSheetName]!;
-    const rawObjects = extractRowsUsingDetectedHeader(worksheet);
+    const { headerRowNumber, excelHeaders, rawObjects } = extractHeadersAndRows(
+      worksheet,
+      payload.columnMapping,
+    );
 
     if (rawObjects.length === 0) {
       throw new HttpError(400, 'Worksheet Excel kosong (tidak ada baris data).', 'EMPTY_SHEET');
@@ -238,13 +318,18 @@ export async function handleImportsRoute(
       );
     }
 
+    const headerNames = excelHeaders.map((h) => h.name);
+    const autoDetectedMapping = resolveAutoColumnMapping(headerNames);
+    const effectiveMapping = resolveAutoColumnMapping(headerNames, payload.columnMapping);
+
     const parsedRows: ParsedExcelRow[] = rawObjects.map((raw, idx) => {
-      const explicitUnit = pickCell(raw, ['UNIT', 'UNIT KERJA', 'UNIT POSISI', 'UNIT PEGAWAI', 'FAKULTAS', 'DIREKTORAT']);
-      const lokasiSotk = pickCell(raw, ['LOKASI KERJA SOTK', 'LOKASI 0337']);
-      const workLocation = pickCell(raw, ['LOKASI', 'LOKASI KERJA', 'LOKASI 0337']) || lokasiSotk || 'Kampus Utama';
-      const level1 = pickCell(raw, ['LEVEL 1', 'LEVEL1']) || 'Rektorat';
-      const level2 = pickCell(raw, ['LEVEL 2', 'LEVEL2']);
-      const level3 = pickCell(raw, ['LEVEL 3', 'LEVEL3']) || '—';
+      const explicitUnit = pickMappedCell(raw, effectiveMapping.explicitUnit);
+      const lokasiSotk = pickMappedCell(raw, effectiveMapping.lokasiSotk);
+      const workLocation =
+        pickMappedCell(raw, effectiveMapping.workLocation) || lokasiSotk || 'Kampus Utama';
+      const level1 = pickMappedCell(raw, effectiveMapping.level1) || 'Rektorat';
+      const level2 = pickMappedCell(raw, effectiveMapping.level2);
+      const level3 = pickMappedCell(raw, effectiveMapping.level3) || '—';
 
       const unitCode = resolveUnitCodeFromExcelFields({
         explicitUnit,
@@ -256,28 +341,24 @@ export async function handleImportsRoute(
         fallbackUnit: session.user.unitCode || 'REKTORAT',
       });
 
-      const rawStructuralPosition = pickCell(raw, [
-        'JABATAN',
-        'JABATAN STRUKTURAL',
-        'SOTK',
-        'NAMA POSISI',
-      ]);
+      const rawStructuralPosition = pickMappedCell(raw, effectiveMapping.structuralPosition);
       const structuralPosition =
         rawStructuralPosition && rawStructuralPosition !== '-' && rawStructuralPosition !== '—'
           ? rawStructuralPosition
           : '';
 
+      const birthDate = parseBirthDateToIso(pickMappedCell(raw, effectiveMapping.birthDate));
+
       return {
-        rowNumber: idx + 2,
-        nip: pickCell(raw, NIP_HEADERS),
-        name: pickCell(raw, NAME_HEADERS),
+        rowNumber: headerRowNumber + idx + 1,
+        nip: pickMappedCell(raw, effectiveMapping.nip),
+        name: pickMappedCell(raw, effectiveMapping.name),
+        birthDate,
         unitCode,
         structuralPosition,
-        functionalLevel: pickCell(raw, ['FUNGSIONAL', 'JABATAN FUNGSIONAL', 'KELP FUNGSIONAL']),
+        functionalLevel: pickMappedCell(raw, effectiveMapping.functionalLevel),
         workLocation,
-        statusName:
-          pickCell(raw, ['STATUS', 'STATUS PEGAWAI', 'STATUS KEPEGAWAIAN']) ||
-          'TPA PEGAWAI TETAP',
+        statusName: pickMappedCell(raw, effectiveMapping.statusName) || 'TPA PEGAWAI TETAP',
         level1,
         level2: level2 || unitCode,
         level3,
@@ -290,6 +371,7 @@ export async function handleImportsRoute(
         id: schema.employees.id,
         nip: schema.employees.nip,
         name: schema.employees.name,
+        birthDate: schema.employees.birthDate,
         unitCode: schema.employees.unitCode,
         structuralPosition: schema.employees.structuralPosition,
         functionalLevel: schema.employees.functionalLevel,
@@ -357,23 +439,27 @@ export async function handleImportsRoute(
         };
       }
 
-      // Jangan timpa jabatan struktural / fungsional yang sudah ada dengan kosong ('—') jika sel di Excel kosong
+      // Jangan timpa jabatan struktural / fungsional / tanggal lahir yang sudah ada jika sel di Excel kosong
       const effectiveRow: ParsedExcelRow = {
         ...row,
+        birthDate: row.birthDate || existing.birthDate || null,
         structuralPosition: row.structuralPosition || existing.structuralPosition || '—',
         functionalLevel: row.functionalLevel || existing.functionalLevel || '',
       };
 
-      // Bandingkan field utama untuk mendeteksi perubahan jabatan/unit/lokasi/status
+      // Bandingkan field utama untuk mendeteksi perubahan jabatan/unit/lokasi/status/tanggal lahir
       const posChanged =
         normCompare(existing.structuralPosition) !== normCompare(effectiveRow.structuralPosition) ||
         normCompare(existing.unitCode) !== normCompare(effectiveRow.unitCode) ||
         normCompare(existing.functionalLevel) !== normCompare(effectiveRow.functionalLevel);
 
+      const birthDateChanged = (effectiveRow.birthDate || null) !== (existing.birthDate || null);
+
       const dataChanged =
         normCompare(existing.name) !== normCompare(effectiveRow.name) ||
         normCompare(existing.workLocation) !== normCompare(effectiveRow.workLocation) ||
         normCompare(existing.statusName) !== normCompare(effectiveRow.statusName) ||
+        birthDateChanged ||
         !existing.isActive;
 
       const diffParts: string[] = [];
@@ -404,6 +490,11 @@ export async function handleImportsRoute(
         diffParts.push('Status pegawai');
         prevParts.push(existing.statusName);
         nextParts.push(effectiveRow.statusName);
+      }
+      if (birthDateChanged) {
+        diffParts.push('Tanggal lahir');
+        prevParts.push(formatBirthDateId(existing.birthDate));
+        nextParts.push(formatBirthDateId(effectiveRow.birthDate));
       }
       if (!existing.isActive) {
         diffParts.push('Aktif kembali');
@@ -450,6 +541,7 @@ export async function handleImportsRoute(
         rowNumber: 0,
         nip: emp.nip,
         name: emp.name,
+        birthDate: emp.birthDate || null,
         unitCode: emp.unitCode,
         structuralPosition: emp.structuralPosition,
         functionalLevel: emp.functionalLevel,
@@ -511,6 +603,7 @@ export async function handleImportsRoute(
             rawPayload: {
               nip: item.nip,
               name: item.name,
+              birthDate: item.birthDate || null,
               unitCode: item.unitCode,
               structuralPosition: item.structuralPosition,
               functionalLevel: item.functionalLevel,
@@ -571,6 +664,9 @@ export async function handleImportsRoute(
       },
       previewRows: balancedPreviewRows,
       errors: errorRows.slice(0, 200),
+      excelHeaders,
+      columnMapping: effectiveMapping,
+      autoDetectedMapping,
     });
     return;
   }
@@ -668,6 +764,7 @@ export async function handleImportsRoute(
       interface PendingUpdateRow {
         id: string;
         name: string;
+        birthDate: string | null;
         unitId: number;
         unitCode: string;
         structuralPosition: string;
@@ -730,10 +827,12 @@ export async function handleImportsRoute(
             data.structuralPosition || emp.structuralPosition || '—',
           ).trim();
           const nextWorkLocation = String(data.workLocation || unitCode).trim();
+          const nextBirthDate = parseBirthDateToIso(data.birthDate as string | null | undefined) ?? emp.birthDate ?? null;
 
           pendingUpdates.push({
             id: emp.id,
             name: String(data.name || emp.name).trim(),
+            birthDate: nextBirthDate,
             unitId,
             unitCode,
             structuralPosition: nextStructuralPosition,
@@ -790,6 +889,7 @@ export async function handleImportsRoute(
           pendingNewEmployees.push({
             nip,
             name: String(data.name || '').trim(),
+            birthDate: parseBirthDateToIso(data.birthDate as string | null | undefined),
             unitId,
             unitCode,
             structuralPosition: String(data.structuralPosition || '—').trim(),
@@ -874,12 +974,13 @@ export async function handleImportsRoute(
         const chunk = pendingUpdates.slice(i, i + 150);
         const valueTuples = chunk.map(
           (u) =>
-            sql`(${u.id}::uuid, ${u.name}::text, ${u.unitId}::int, ${u.unitCode}::text, ${u.structuralPosition}::text, ${u.functionalLevel}::text, ${u.workLocation}::text, ${u.statusId}::int, ${u.statusName}::text, ${u.level1}::text, ${u.level2}::text, ${u.level3}::text, ${u.isActive}::boolean)`,
+            sql`(${u.id}::uuid, ${u.name}::text, ${u.birthDate}::date, ${u.unitId}::int, ${u.unitCode}::text, ${u.structuralPosition}::text, ${u.functionalLevel}::text, ${u.workLocation}::text, ${u.statusId}::int, ${u.statusName}::text, ${u.level1}::text, ${u.level2}::text, ${u.level3}::text, ${u.isActive}::boolean)`,
         );
         await tx.execute(sql`
           UPDATE employees AS e
           SET
             name = v.name,
+            birth_date = v.birth_date,
             unit_id = v.unit_id,
             unit_code = v.unit_code,
             structural_position = v.structural_position,
@@ -894,7 +995,7 @@ export async function handleImportsRoute(
             deleted_at = NULL,
             updated_at = NOW()
           FROM (VALUES ${sql.join(valueTuples, sql`, `)}) AS v(
-            id, name, unit_id, unit_code, structural_position, functional_level, work_location,
+            id, name, birth_date, unit_id, unit_code, structural_position, functional_level, work_location,
             status_id, status_name, level_1, level_2, level_3, is_active
           )
           WHERE e.id = v.id

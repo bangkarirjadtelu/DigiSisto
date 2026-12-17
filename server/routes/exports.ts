@@ -15,6 +15,11 @@ import {
   sendBinaryDownload,
   sendTextDownload,
 } from '../lib/http.js';
+import {
+  calculateRetirementSummary,
+  matchesRetirementFilter,
+  normalizeRetirementFilter,
+} from '../../src/utils/retirement.js';
 
 const XLSX_MIME =
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -57,6 +62,7 @@ export async function handleExportsRoute(
   const statusFilter = (url.searchParams.get('status') || '').trim();
   const categoryFilter = (url.searchParams.get('category') || '').trim();
   const search = (url.searchParams.get('search') || '').trim();
+  const retirementFilter = normalizeRetirementFilter(url.searchParams.get('retirement'));
   const db = getDb();
 
   const dateStamp = new Date().toISOString().slice(0, 10);
@@ -74,11 +80,25 @@ export async function handleExportsRoute(
       );
     }
 
-    const rows = await db
+    const rawRows = await db
       .select()
       .from(schema.employees)
       .where(and(...conditions))
       .orderBy(asc(schema.employees.name));
+
+    const rows =
+      retirementFilter === 'all'
+        ? rawRows
+        : rawRows.filter((r) =>
+            matchesRetirementFilter(
+              calculateRetirementSummary({
+                birthDate: r.birthDate,
+                statusName: r.statusName,
+                functionalLevel: r.functionalLevel,
+              }),
+              retirementFilter,
+            ),
+          );
 
     await writeAuditLog({
       actorUserId: session.user.id,
@@ -104,17 +124,28 @@ export async function handleExportsRoute(
         'Fungsional',
         'Lokasi Kerja',
         'Status Pegawai',
+        'Usia',
+        'Sisa Masa Purna',
       ],
-      rows.map((r, index) => [
-        index + 1,
-        r.nip,
-        r.name,
-        r.structuralPosition,
-        r.unitCode,
-        r.functionalLevel || '—',
-        r.workLocation,
-        r.statusName,
-      ]),
+      rows.map((r, index) => {
+        const retirement = calculateRetirementSummary({
+          birthDate: r.birthDate,
+          statusName: r.statusName,
+          functionalLevel: r.functionalLevel,
+        });
+        return [
+          index + 1,
+          r.nip,
+          r.name,
+          r.structuralPosition,
+          r.unitCode,
+          r.functionalLevel || '—',
+          r.workLocation,
+          r.statusName,
+          retirement.ageLabel,
+          retirement.remainingLabel,
+        ];
+      }),
     );
     return;
   }
@@ -133,7 +164,7 @@ export async function handleExportsRoute(
       conditions.push(isNull(schema.formationAssignments.employeeId), gt(schema.formations.quota, 0));
     }
 
-    const rows = await db
+    const rawRows = await db
       .select({
         code: schema.formations.code,
         sotkTitle: schema.formations.sotkTitle,
@@ -144,6 +175,7 @@ export async function handleExportsRoute(
         quota: schema.formations.quota,
         nip: schema.employees.nip,
         employeeName: schema.employees.name,
+        employeeBirthDate: schema.employees.birthDate,
         functionalLevel: schema.employees.functionalLevel,
         statusName: schema.employees.statusName,
       })
@@ -155,6 +187,22 @@ export async function handleExportsRoute(
       .leftJoin(schema.employees, eq(schema.formationAssignments.employeeId, schema.employees.id))
       .where(and(...conditions))
       .orderBy(asc(schema.formations.code));
+
+    const rows =
+      retirementFilter === 'all'
+        ? rawRows
+        : rawRows.filter(
+            (r) =>
+              Boolean(r.employeeName) &&
+              matchesRetirementFilter(
+                calculateRetirementSummary({
+                  birthDate: r.employeeBirthDate,
+                  statusName: r.statusName,
+                  functionalLevel: r.functionalLevel,
+                }),
+                retirementFilter,
+              ),
+          );
 
     await writeAuditLog({
       actorUserId: session.user.id,
@@ -184,21 +232,34 @@ export async function handleExportsRoute(
         'Nama Pemangku',
         'Fungsional',
         'Status',
+        'Usia',
+        'Sisa Masa Purna',
       ],
-      rows.map((r, index) => [
-        index + 1,
-        r.code,
-        r.sotkTitle,
-        r.groupName,
-        r.level,
-        r.location0337,
-        r.unitCode,
-        r.quota,
-        r.nip || '—',
-        r.employeeName || 'KOSONG',
-        r.functionalLevel || '—',
-        r.statusName || (r.quota === 0 ? 'FORMASI 0' : 'KOSONG'),
-      ]),
+      rows.map((r, index) => {
+        const retirement = r.employeeName
+          ? calculateRetirementSummary({
+              birthDate: r.employeeBirthDate,
+              statusName: r.statusName,
+              functionalLevel: r.functionalLevel,
+            })
+          : null;
+        return [
+          index + 1,
+          r.code,
+          r.sotkTitle,
+          r.groupName,
+          r.level,
+          r.location0337,
+          r.unitCode,
+          r.quota,
+          r.nip || '—',
+          r.employeeName || 'KOSONG',
+          r.functionalLevel || '—',
+          r.statusName || (r.quota === 0 ? 'FORMASI 0' : 'KOSONG'),
+          retirement ? retirement.ageLabel : '—',
+          retirement ? retirement.remainingLabel : '—',
+        ];
+      }),
     );
     return;
   }

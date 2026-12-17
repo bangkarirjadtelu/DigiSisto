@@ -16,6 +16,11 @@ import {
   ensureOrganizationalUnit,
   isExpandableFormationGroup,
 } from '../lib/lookups.js';
+import {
+  calculateRetirementSummary,
+  matchesRetirementFilter,
+  normalizeRetirementFilter,
+} from '../../src/utils/retirement.js';
 
 const createFormationSchema = z
   .object({
@@ -28,6 +33,7 @@ const createFormationSchema = z
     employeeId: z.string().uuid().optional().nullable(),
     skNumber: z.string().trim().max(120).optional().nullable(),
     note: z.string().trim().max(500).optional().nullable(),
+    keepExistingAssignments: z.boolean().optional().default(false),
   })
   .strict();
 
@@ -37,6 +43,7 @@ const assignFormationSchema = z
     periodLabel: z.string().trim().max(120).optional().nullable(),
     skNumber: z.string().trim().max(120).optional().nullable(),
     note: z.string().trim().max(500).optional().nullable(),
+    keepExistingAssignments: z.boolean().optional().default(false),
   })
   .strict();
 
@@ -46,6 +53,133 @@ const vacateFormationSchema = z
     periodLabel: z.string().trim().max(120).optional().nullable(),
   })
   .strict();
+
+type DbTransaction = Parameters<Parameters<ReturnType<typeof getDb>['transaction']>[0]>[0];
+
+function requiresSinglePlacement(statusName: string): boolean {
+  const upper = statusName.toUpperCase();
+  return upper.includes('TPA') || upper.includes('OUTSOURCE');
+}
+
+async function syncEmployeeMutationToFormation(
+  tx: DbTransaction,
+  params: {
+    employee: typeof schema.employees.$inferSelect;
+    targetFormation: typeof schema.formations.$inferSelect;
+    sessionUserId: string;
+    sessionUserEmail: string;
+    periodLabel?: string | null;
+    keepExistingAssignments?: boolean;
+    now: Date;
+  },
+): Promise<{ movedFromCodes: string[] }> {
+  const { employee, targetFormation, sessionUserId, sessionUserEmail, periodLabel, now } = params;
+  const shouldVacateOthers =
+    requiresSinglePlacement(employee.statusName) || !params.keepExistingAssignments;
+
+  const movedFromCodes: string[] = [];
+
+  if (shouldVacateOthers) {
+    const otherAssignments = await tx
+      .select({
+        formationId: schema.formationAssignments.formationId,
+        code: schema.formations.code,
+        sotkTitle: schema.formations.sotkTitle,
+        unitCode: schema.formations.unitCode,
+        location0337: schema.formations.location0337,
+      })
+      .from(schema.formationAssignments)
+      .innerJoin(schema.formations, eq(schema.formationAssignments.formationId, schema.formations.id))
+      .where(
+        and(
+          eq(schema.formationAssignments.employeeId, employee.id),
+          sql`${schema.formationAssignments.formationId} <> ${targetFormation.id}`,
+        ),
+      );
+
+    for (const oldPos of otherAssignments) {
+      movedFromCodes.push(oldPos.code);
+      await tx
+        .update(schema.formationAssignments)
+        .set({ employeeId: null, updatedAt: now })
+        .where(eq(schema.formationAssignments.formationId, oldPos.formationId));
+
+      await tx.insert(schema.positionHistory).values({
+        formationId: oldPos.formationId,
+        employeeId: employee.id,
+        employeeNip: employee.nip,
+        employeeName: employee.name,
+        action: 'VACATE',
+        previousEmployeeName: employee.name,
+        periodLabel: periodLabel?.trim() || null,
+        note: `Dipindahkan ke formasi ${targetFormation.code} (${targetFormation.unitCode} · ${targetFormation.location0337}).`,
+        actorUserId: sessionUserId,
+      });
+
+      await tx.insert(schema.formationHistory).values({
+        formationId: oldPos.formationId,
+        formationCode: oldPos.code,
+        eventType: 'VACATED',
+        summary: `${employee.name} dipindahkan dari ${oldPos.sotkTitle} (${oldPos.unitCode}) ke ${targetFormation.sotkTitle} (${targetFormation.unitCode}).`,
+        payload: {
+          employeeId: employee.id,
+          employeeNip: employee.nip,
+          movedToFormationCode: targetFormation.code,
+          movedToUnitCode: targetFormation.unitCode,
+        },
+        actorUserId: sessionUserId,
+        actorEmail: sessionUserEmail,
+      });
+    }
+  }
+
+  const prevPosition = employee.structuralPosition;
+  const prevUnit = employee.unitCode;
+  const prevLocation = employee.workLocation;
+  const unitChanged = prevUnit !== targetFormation.unitCode;
+  const positionChanged =
+    prevPosition !== targetFormation.sotkTitle ||
+    prevLocation !== targetFormation.location0337 ||
+    unitChanged;
+
+  if (positionChanged) {
+    await tx
+      .update(schema.employees)
+      .set({
+        unitId: targetFormation.unitId,
+        unitCode: targetFormation.unitCode,
+        structuralPosition: targetFormation.sotkTitle,
+        workLocation: targetFormation.location0337,
+        updatedAt: now,
+      })
+      .where(eq(schema.employees.id, employee.id));
+  }
+
+  const movedFromLabel =
+    movedFromCodes.length > 0 ? `dari ${prevUnit} (${movedFromCodes.join(', ')}) ` : '';
+  await tx.insert(schema.employeeHistory).values({
+    employeeId: employee.id,
+    changeType: unitChanged ? 'UNIT_CHANGED' : 'POSITION_CHANGED',
+    oldValue: {
+      structuralPosition: prevPosition,
+      unitCode: prevUnit,
+      workLocation: prevLocation,
+    },
+    newValue: {
+      structuralPosition: targetFormation.sotkTitle,
+      unitCode: targetFormation.unitCode,
+      workLocation: targetFormation.location0337,
+      formationCode: targetFormation.code,
+    },
+    description: `${
+      movedFromCodes.length > 0 ? 'Dimutasikan' : 'Ditempatkan'
+    } ${movedFromLabel}pada formasi ${targetFormation.sotkTitle} (${targetFormation.unitCode} · ${targetFormation.location0337}).`,
+    actorUserId: sessionUserId,
+    actorEmail: sessionUserEmail,
+  });
+
+  return { movedFromCodes };
+}
 
 export async function handleFormationsRoute(
   req: IncomingMessage,
@@ -100,12 +234,10 @@ export async function handleFormationsRoute(
     const groupFilter = (url.searchParams.get('group') || '').trim();
     const levelFilter = (url.searchParams.get('level') || '').trim();
     const occupancy = (url.searchParams.get('occupancy') || 'all').trim(); // all | filled | vacant | zero
+    const retirementFilter = normalizeRetirementFilter(url.searchParams.get('retirement'));
     const includeArchived = url.searchParams.get('includeArchived') === 'true';
 
     const baseConditions = [];
-    if (!includeArchived) {
-      baseConditions.push(eq(schema.formations.isArchived, false));
-    }
     if (unitScope) {
       baseConditions.push(eq(schema.formations.unitCode, unitScope));
     }
@@ -117,6 +249,9 @@ export async function handleFormationsRoute(
     }
 
     const rowConditions = [...baseConditions];
+    if (!includeArchived) {
+      rowConditions.push(eq(schema.formations.isArchived, false));
+    }
     if (occupancy === 'filled') {
       rowConditions.push(isNotNull(schema.formationAssignments.employeeId));
     } else if (occupancy === 'vacant') {
@@ -147,46 +282,62 @@ export async function handleFormationsRoute(
     const whereClause = rowConditions.length > 0 ? and(...rowConditions) : undefined;
     const summaryWhereClause = baseConditions.length > 0 ? and(...baseConditions) : undefined;
 
-    const [countRows, rows, summaryRows, historyRows] = await Promise.all([
-      db
-        .select({ total: sql<number>`count(*)::int` })
-        .from(schema.formations)
-        .leftJoin(
-          schema.formationAssignments,
-          eq(schema.formations.id, schema.formationAssignments.formationId),
-        )
-        .leftJoin(schema.employees, eq(schema.formationAssignments.employeeId, schema.employees.id))
-        .where(whereClause),
-      db
-        .select({
-          id: schema.formations.id,
-          code: schema.formations.code,
-          sotkTitle: schema.formations.sotkTitle,
-          groupName: schema.formations.groupName,
-          level: schema.formations.level,
-          location0337: schema.formations.location0337,
-          unitCode: schema.formations.unitCode,
-          quota: schema.formations.quota,
-          isArchived: schema.formations.isArchived,
-          employeeId: schema.employees.id,
-          nip: schema.employees.nip,
-          employeeName: schema.employees.name,
-          employeeUnit: schema.employees.unitCode,
-          functionalLevel: schema.employees.functionalLevel,
-          employeeStatus: schema.employees.statusName,
-          assignedAt: schema.formationAssignments.assignedAt,
-          skNumber: schema.formationAssignments.skNumber,
-        })
-        .from(schema.formations)
-        .leftJoin(
-          schema.formationAssignments,
-          eq(schema.formations.id, schema.formationAssignments.formationId),
-        )
-        .leftJoin(schema.employees, eq(schema.formationAssignments.employeeId, schema.employees.id))
-        .where(whereClause)
-        .orderBy(asc(schema.formations.code))
-        .limit(pageSize)
-        .offset((page - 1) * pageSize),
+    const formationSelectFields = {
+      id: schema.formations.id,
+      code: schema.formations.code,
+      sotkTitle: schema.formations.sotkTitle,
+      groupName: schema.formations.groupName,
+      level: schema.formations.level,
+      location0337: schema.formations.location0337,
+      unitCode: schema.formations.unitCode,
+      quota: schema.formations.quota,
+      isArchived: schema.formations.isArchived,
+      employeeId: schema.employees.id,
+      nip: schema.employees.nip,
+      employeeName: schema.employees.name,
+      employeeBirthDate: schema.employees.birthDate,
+      employeeUnit: schema.employees.unitCode,
+      functionalLevel: schema.employees.functionalLevel,
+      employeeStatus: schema.employees.statusName,
+      assignedAt: schema.formationAssignments.assignedAt,
+      skNumber: schema.formationAssignments.skNumber,
+    };
+
+    const [countRows, rawFormationRows, summaryRows, historyRows] = await Promise.all([
+      retirementFilter === 'all'
+        ? db
+            .select({ total: sql<number>`count(*)::int` })
+            .from(schema.formations)
+            .leftJoin(
+              schema.formationAssignments,
+              eq(schema.formations.id, schema.formationAssignments.formationId),
+            )
+            .leftJoin(schema.employees, eq(schema.formationAssignments.employeeId, schema.employees.id))
+            .where(whereClause)
+        : Promise.resolve([{ total: 0 }]),
+      retirementFilter === 'all'
+        ? db
+            .select(formationSelectFields)
+            .from(schema.formations)
+            .leftJoin(
+              schema.formationAssignments,
+              eq(schema.formations.id, schema.formationAssignments.formationId),
+            )
+            .leftJoin(schema.employees, eq(schema.formationAssignments.employeeId, schema.employees.id))
+            .where(whereClause)
+            .orderBy(asc(schema.formations.code))
+            .limit(pageSize)
+            .offset((page - 1) * pageSize)
+        : db
+            .select(formationSelectFields)
+            .from(schema.formations)
+            .leftJoin(
+              schema.formationAssignments,
+              eq(schema.formations.id, schema.formationAssignments.formationId),
+            )
+            .leftJoin(schema.employees, eq(schema.formationAssignments.employeeId, schema.employees.id))
+            .where(whereClause)
+            .orderBy(asc(schema.formations.code)),
       db
         .select({
           groupName: schema.formations.groupName,
@@ -227,9 +378,13 @@ export async function handleFormationsRoute(
     let filledFormations = 0;
     let vacantFormations = 0;
     let zeroQuotaFormations = 0;
+    let archivedFormations = 0;
 
     for (const sRow of summaryRows) {
-      if (sRow.isArchived) continue;
+      if (sRow.isArchived) {
+        archivedFormations += 1;
+        continue;
+      }
       if (sRow.quota === 0) {
         zeroQuotaFormations += 1;
         continue;
@@ -256,7 +411,25 @@ export async function handleFormationsRoute(
       groupRecapMap.set(sRow.groupName, grp);
     }
 
-    const total = countRows[0]?.total ?? 0;
+    let rows = rawFormationRows;
+    let total = countRows[0]?.total ?? 0;
+
+    if (retirementFilter !== 'all') {
+      const filtered = rawFormationRows.filter(
+        (row) =>
+          Boolean(row.employeeName) &&
+          matchesRetirementFilter(
+            calculateRetirementSummary({
+              birthDate: row.employeeBirthDate,
+              statusName: row.employeeStatus,
+              functionalLevel: row.functionalLevel,
+            }),
+            retirementFilter,
+          ),
+      );
+      total = filtered.length;
+      rows = filtered.slice((page - 1) * pageSize, page * pageSize);
+    }
 
     sendJson(res, 200, {
       ok: true,
@@ -275,6 +448,7 @@ export async function handleFormationsRoute(
         filledFormations,
         vacantFormations,
         zeroQuotaFormations,
+        archivedFormations,
         vacantByLevel: Array.from(vacantByLevelMap.entries()).map(([level, count]) => ({
           level,
           count,
@@ -308,6 +482,7 @@ export async function handleFormationsRoute(
         employeeId: schema.employees.id,
         nip: schema.employees.nip,
         employeeName: schema.employees.name,
+        employeeBirthDate: schema.employees.birthDate,
         employeeUnit: schema.employees.unitCode,
         functionalLevel: schema.employees.functionalLevel,
         employeeStatus: schema.employees.statusName,
@@ -402,10 +577,12 @@ export async function handleFormationsRoute(
           throw new HttpError(404, 'Pegawai yang dipilih tidak ditemukan atau nonaktif.', 'EMPLOYEE_NOT_FOUND');
         }
         assignedEmployeeName = emp.name;
+        const now = new Date();
 
         await tx.insert(schema.formationAssignments).values({
           formationId: formation.id,
           employeeId: emp.id,
+          assignedAt: now,
           assignedByUserId: session.user.id,
           skNumber: payload.skNumber?.trim() || null,
           note: payload.note?.trim() || null,
@@ -419,6 +596,15 @@ export async function handleFormationsRoute(
           action: 'ASSIGN',
           note: payload.note?.trim() || 'Penempatan awal saat formasi dibuat.',
           actorUserId: session.user.id,
+        });
+
+        await syncEmployeeMutationToFormation(tx, {
+          employee: emp,
+          targetFormation: formation,
+          sessionUserId: session.user.id,
+          sessionUserEmail: session.user.email,
+          keepExistingAssignments: payload.keepExistingAssignments,
+          now,
         });
       } else {
         await tx.insert(schema.formationAssignments).values({
@@ -556,25 +742,17 @@ export async function handleFormationsRoute(
         actorEmail: session.user.email,
       });
 
-      const oldPos = employee.structuralPosition;
-      if (oldPos !== formation.sotkTitle) {
-        await tx
-          .update(schema.employees)
-          .set({ structuralPosition: formation.sotkTitle, updatedAt: now })
-          .where(eq(schema.employees.id, employee.id));
-      }
-
-      await tx.insert(schema.employeeHistory).values({
-        employeeId: employee.id,
-        changeType: 'POSITION_CHANGED',
-        oldValue: { structuralPosition: oldPos },
-        newValue: { structuralPosition: formation.sotkTitle, formationCode: formation.code },
-        description: `Ditempatkan pada formasi ${formation.sotkTitle} (${formation.unitCode}).`,
-        actorUserId: session.user.id,
-        actorEmail: session.user.email,
+      const { movedFromCodes } = await syncEmployeeMutationToFormation(tx, {
+        employee,
+        targetFormation: formation,
+        sessionUserId: session.user.id,
+        sessionUserEmail: session.user.email,
+        periodLabel: payload.periodLabel,
+        keepExistingAssignments: payload.keepExistingAssignments,
+        now,
       });
 
-      return { formationCode: formation.code, employeeName: employee.name };
+      return { formationCode: formation.code, employeeName: employee.name, movedFromCodes };
     });
 
     await writeAuditLog({

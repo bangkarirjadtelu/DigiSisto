@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, apiRequest } from '@/services/api';
 import type { ApiPaginationMeta, Employee } from '@/types/workforce';
+import type { RetirementFilterKey } from '@/utils/retirement';
 
 export type AddEmployeeResult = { ok: true } | { ok: false; error: string };
 
@@ -8,6 +9,7 @@ interface ApiEmployeeRow {
   id: string;
   nip: string;
   name: string;
+  birthDate?: string | null;
   unitCode: string;
   structuralPosition: string;
   functionalLevel: string;
@@ -57,6 +59,7 @@ function mapApiEmployee(row: ApiEmployeeRow): Employee {
     id: row.id,
     nip: row.nip,
     name: row.name,
+    birthDate: row.birthDate ?? null,
     job: row.structuralPosition,
     unit: row.unitCode,
     level: row.level1 || 'Rektorat',
@@ -82,6 +85,7 @@ export function useEmployeeData(
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('Semua Status');
   const [job, setJob] = useState('Semua Jabatan');
+  const [retirementFilter, setRetirementFilter] = useState<RetirementFilterKey>('all');
   const [pagination, setPagination] = useState(1);
   const [pageSize, setPageSizeState] = useState(10);
   const [meta, setMeta] = useState<ApiPaginationMeta>({
@@ -143,6 +147,7 @@ export function useEmployeeData(
     if (unit && unit !== units[0]) params.set('unit', unit);
     if (status && status !== 'Semua Status') params.set('status', status);
     if (job && job !== 'Semua Jabatan') params.set('position', job);
+    if (retirementFilter !== 'all') params.set('retirement', retirementFilter);
 
     apiRequest<EmployeesListResponse>(`/api/employees?${params.toString()}`, {
       signal: controller.signal,
@@ -160,7 +165,7 @@ export function useEmployeeData(
       });
 
     return () => controller.abort();
-  }, [enabled, pagination, pageSize, query, unit, units, status, job, reloadTick]);
+  }, [enabled, pagination, pageSize, query, unit, units, status, job, retirementFilter, reloadTick]);
 
   const addEmployee = async (input: Employee): Promise<AddEmployeeResult> => {
     try {
@@ -169,6 +174,7 @@ export function useEmployeeData(
         body: {
           nip: input.nip.trim(),
           name: input.name.trim(),
+          birthDate: input.birthDate || null,
           unitCode: input.unit.trim(),
           structuralPosition: input.job.trim(),
           functionalLevel: input.functional && input.functional !== '—' ? input.functional.trim() : '',
@@ -195,6 +201,7 @@ export function useEmployeeData(
     employeeId: string,
     payload: {
       name?: string;
+      birthDate?: string | null;
       unitCode?: string;
       structuralPosition?: string;
       functionalLevel?: string;
@@ -271,6 +278,8 @@ export function useEmployeeData(
     setStatus,
     job,
     setJob,
+    retirementFilter,
+    setRetirementFilter,
     pagination,
     setPagination,
     pageSize,

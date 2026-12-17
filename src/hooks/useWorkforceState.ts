@@ -77,6 +77,7 @@ export function useWorkforceState() {
           metrics: res.metrics,
           distributions: res.distributions,
           recentActivities: res.recentActivities,
+          retirement: res.retirement,
         });
       })
       .catch((err) => {
@@ -139,6 +140,7 @@ export function useWorkforceState() {
     employeeState.setQuery('');
     employeeState.setStatus('Semua Status');
     employeeState.setJob('Semua Jabatan');
+    employeeState.setRetirementFilter('all');
     employeeState.setPagination(1);
     setSidebar(false);
     setNotifications(false);
@@ -156,6 +158,9 @@ export function useWorkforceState() {
         if (unit && unit !== units[0]) params.set('unit', unit);
         if (employeeState.status !== 'Semua Status') params.set('status', employeeState.status);
         if (employeeState.query.trim()) params.set('search', employeeState.query.trim());
+        if (employeeState.retirementFilter !== 'all') {
+          params.set('retirement', employeeState.retirementFilter);
+        }
         await downloadApiCsv(`/api/exports/employees?${params.toString()}`, 'digisisto-pegawai.xlsx');
       } else {
         const params = new URLSearchParams();

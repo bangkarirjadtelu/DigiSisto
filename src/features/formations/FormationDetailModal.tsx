@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ConfirmationDialog } from '@/components/shared/ConfirmationDialog';
+import { RemainingRetirementCell } from '@/components/shared/RetirementCells';
 import { StatusBadge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -16,6 +17,7 @@ import {
   type PositionHistoryRecord,
 } from '@/features/formations/useFormationSheet';
 import { getHistoryEventMeta } from '@/utils/historyLabels';
+import { calculateRetirementSummary } from '@/utils/retirement';
 
 export function FormationDetailModal({
   selected,
@@ -34,6 +36,8 @@ export function FormationDetailModal({
   setSkNumber,
   actionNote,
   setActionNote,
+  keepExistingAssignments,
+  setKeepExistingAssignments,
   submitting,
   onAssign,
   onVacate,
@@ -55,6 +59,8 @@ export function FormationDetailModal({
   setSkNumber: (v: string) => void;
   actionNote: string;
   setActionNote: (v: string) => void;
+  keepExistingAssignments: boolean;
+  setKeepExistingAssignments: (v: boolean) => void;
   submitting: boolean;
   onAssign: () => Promise<void>;
   onVacate: () => Promise<void>;
@@ -68,6 +74,13 @@ export function FormationDetailModal({
   const canWrite = can('formations:write');
   const isZeroQuota = selected.quota === 0;
   const isFilled = Boolean(selected.employeeId);
+  const retirement = isFilled
+    ? calculateRetirementSummary({
+        birthDate: selected.employeeBirthDate,
+        statusName: selected.employeeStatus,
+        functionalLevel: selected.functionalLevel,
+      })
+    : null;
 
   return (
     <Modal
@@ -193,6 +206,27 @@ export function FormationDetailModal({
                   <p className="text-text-secondary">SK Penempatan</p>
                   <p className="mt-0.5 font-medium">{selected.skNumber || '—'}</p>
                 </div>
+                <div>
+                  <p className="text-text-secondary">Usia</p>
+                  <p className="mt-0.5 font-medium tabular-nums">{retirement?.ageLabel || '—'}</p>
+                </div>
+                <div className="col-span-2">
+                  <p className="text-text-secondary">Sisa Masa Purna</p>
+                  <div className="mt-0.5 flex flex-wrap items-center gap-2 font-medium">
+                    {retirement ? (
+                      <>
+                        <RemainingRetirementCell summary={retirement} />
+                        {retirement.detailLabel !== '—' && (
+                          <span className="text-[11px] font-normal text-text-secondary">
+                            ({retirement.detailLabel})
+                          </span>
+                        )}
+                      </>
+                    ) : (
+                      '—'
+                    )}
+                  </div>
+                </div>
               </div>
             ) : (
               <p className="text-xs text-text-secondary">
@@ -210,9 +244,36 @@ export function FormationDetailModal({
               </p>
               <EmployeeSearch
                 selected={selectedCandidate}
-                onSelect={setSelectedCandidate}
+                onSelect={(emp) => {
+                  setSelectedCandidate(emp);
+                  setKeepExistingAssignments(false);
+                }}
                 disabled={submitting}
               />
+              {selectedCandidate && (
+                <div className="ds-alert-info space-y-2">
+                  <p>
+                    {selectedCandidate.statusName?.toUpperCase().includes('TPA') ||
+                    selectedCandidate.statusName?.toUpperCase().includes('OUTSOURCE')
+                      ? 'Pegawai TPA / Outsource otomatis berpindah ke formasi & unit kerja baru (1 lokasi kerja); formasi lamanya otomatis dikosongkan dan riwayat tetap menempel di kedua formasi serta profil pegawai.'
+                      : 'Penempatan baru secara default memindahkan posisi & unit kerja pegawai (mengosongkan formasi lama dengan riwayat tetap menempel).'}
+                  </p>
+                  {selectedCandidate.statusName &&
+                    !selectedCandidate.statusName.toUpperCase().includes('TPA') &&
+                    !selectedCandidate.statusName.toUpperCase().includes('OUTSOURCE') && (
+                      <label className="flex items-center gap-2 font-medium text-text-primary">
+                        <Input
+                          type="checkbox"
+                          disabled={submitting}
+                          checked={keepExistingAssignments}
+                          onChange={(e) => setKeepExistingAssignments(e.target.checked)}
+                          className="min-h-0! h-3.5 w-3.5 shrink-0 p-0!"
+                        />
+                        Rangkap jabatan / PLT (pertahankan formasi Dosen yang masih aktif)
+                      </label>
+                    )}
+                </div>
+              )}
               <div className="grid gap-3 sm:grid-cols-2">
                 <Input
                   disabled={submitting}

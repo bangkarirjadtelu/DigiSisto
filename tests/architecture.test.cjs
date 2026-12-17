@@ -36,6 +36,15 @@ const {
 const { isExpandablePositionGroup } = require('../src/constants/formations.ts');
 const { formatHistoryDate } = require('../src/features/formations/useFormationSheet.ts');
 const { summarizePositions } = require('../src/utils/workforce.ts');
+const {
+  parseBirthDateToIso,
+  resolveRetirementAgeLimit,
+  calculateRetirementSummary,
+  normalizeRetirementFilter,
+  getRetirementBucket,
+  matchesRetirementFilter,
+} = require('../src/utils/retirement.ts');
+const { resolveAutoColumnMapping } = require('../src/utils/importMapping.ts');
 const { escapeCsvCell, serializeCsv } = require('../src/utils/csv.ts');
 const { routeConfig } = require('../src/routes/config.tsx');
 const { AuthContext } = require('../src/context/AuthContext.tsx');
@@ -49,6 +58,7 @@ const { Pagination } = require('../src/components/ui/Pagination.tsx');
 const { EmptyState } = require('../src/components/ui/EmptyState.tsx');
 const { LoadingState } = require('../src/components/ui/LoadingState.tsx');
 const { StatCard } = require('../src/components/shared/StatCard.tsx');
+const { LoginMascot } = require('../src/features/auth/LoginMascot.tsx');
 const React = require('react');
 const { renderToString } = require('react-dom/server');
 const { createMemoryRouter, RouterProvider } = require('react-router');
@@ -212,7 +222,8 @@ test('unauthenticated route / does not render protected content and /login rende
 
   const loginRouter = createMemoryRouter(routeConfig, { initialEntries: ['/login'] });
   const loginHtml = renderToString(React.createElement(RouterProvider, { router: loginRouter }));
-  assert.ok(loginHtml.includes('Masuk ke Sistem Pengawakan'));
+  assert.ok(loginHtml.includes('Masuk ke DigiSisto'));
+  assert.ok(loginHtml.includes('data-testid="login-mascot"'));
   assert.ok(!loginHtml.includes('Akun Demo'));
   loginRouter.dispose();
 });
@@ -280,4 +291,153 @@ test('DigiSisto centralized design system stylesheet is the single CSS entrypoin
   const mainTsx = fs.readFileSync(path.resolve('src/main.tsx'), 'utf8');
   assert.ok(mainTsx.includes("@/styles/digisisto-design-system.css"));
   assert.ok(!mainTsx.includes("@/styles/index.css"));
+});
+
+test('retirement calculation parses Excel dates and computes age and remaining tenure accurately', () => {
+  assert.equal(parseBirthDateToIso('10-05-1993'), '1993-05-10');
+  assert.equal(parseBirthDateToIso('1993-05-10'), '1993-05-10');
+  assert.equal(parseBirthDateToIso(''), null);
+  assert.equal(parseBirthDateToIso('31-02-1990'), null);
+
+  assert.equal(resolveRetirementAgeLimit('TPA PEGAWAI TETAP', 'Madya 3'), 56);
+  assert.equal(resolveRetirementAgeLimit('TPA PROFESIONAL FULL TIME', 'Muda 1'), 56);
+  assert.equal(resolveRetirementAgeLimit('TPA PERBANTUAN TELKOM', 'Mahir 3'), 56);
+  assert.equal(resolveRetirementAgeLimit('DOSEN PEGAWAI TETAP', 'NJFA 2'), 65);
+  assert.equal(resolveRetirementAgeLimit('DOSEN PEGAWAI TETAP', 'AA 3'), 65);
+  assert.equal(resolveRetirementAgeLimit('DOSEN PEGAWAI TETAP', 'L 2'), 65);
+  assert.equal(resolveRetirementAgeLimit('DOSEN PEGAWAI TETAP', 'LK 3'), 65);
+  assert.equal(resolveRetirementAgeLimit('DOSEN PEGAWAI TETAP', 'GB 3'), 70);
+  assert.equal(resolveRetirementAgeLimit('DOSEN PROFESIONAL FULL TIME', 'GB 3'), 70);
+  assert.equal(resolveRetirementAgeLimit('DOSEN PROFESIONAL PART TIME', 'L 3'), null);
+  assert.equal(resolveRetirementAgeLimit('OUTSOURCING', ''), null);
+
+  const lkSummary = calculateRetirementSummary({
+    birthDate: '01-08-1964',
+    statusName: 'DOSEN PEGAWAI TETAP',
+    functionalLevel: 'LK 3',
+    referenceDate: '2026-12-16',
+  });
+  assert.equal(lkSummary.ageYears, 62);
+  assert.equal(lkSummary.ageLabel, '62 thn');
+  assert.equal(lkSummary.retirementAge, 65);
+  assert.equal(lkSummary.remainingLabel, '2 thn 7 bln');
+  assert.equal(lkSummary.isRetired, false);
+
+  // Kenaikan JFA ke Guru Besar menambah batas purna menjadi 70 tahun (+5 tahun)
+  const gbSummary = calculateRetirementSummary({
+    birthDate: '01-08-1964',
+    statusName: 'DOSEN PEGAWAI TETAP',
+    functionalLevel: 'GB 3',
+    referenceDate: '2026-12-16',
+  });
+  assert.equal(gbSummary.retirementAge, 70);
+  assert.equal(gbSummary.remainingLabel, '7 thn 7 bln');
+
+  // Sudah melewati batas purna
+  const retiredTpa = calculateRetirementSummary({
+    birthDate: '10-05-1965',
+    statusName: 'TPA PEGAWAI TETAP',
+    functionalLevel: 'Madya 1',
+    referenceDate: '2026-12-16',
+  });
+  assert.equal(retiredTpa.isRetired, true);
+  assert.equal(retiredTpa.tone, 'red');
+  assert.equal(retiredTpa.remainingLabel, 'Sudah Purna (lewat 5 thn)');
+
+  // Mendekati batas purna (<= 12 bulan)
+  const approaching = calculateRetirementSummary({
+    birthDate: '15-08-1971',
+    statusName: 'TPA PEGAWAI TETAP',
+    functionalLevel: 'Madya 1',
+    referenceDate: '2026-12-16',
+  });
+  assert.equal(approaching.isApproaching, true);
+  assert.equal(approaching.tone, 'amber');
+  assert.equal(approaching.remainingLabel, '7 bln');
+
+  // Part Time tetap menampilkan usia jika tanggal lahir ada, tetapi sisa purna '—'
+  const partTime = calculateRetirementSummary({
+    birthDate: '09-07-1971',
+    statusName: 'DOSEN PROFESIONAL PART TIME',
+    functionalLevel: 'NJFA 2',
+    referenceDate: '2026-12-16',
+  });
+  assert.equal(partTime.ageLabel, '55 thn');
+  assert.equal(partTime.remainingLabel, '—');
+});
+
+test('excel import auto-detects swapped column headers and applies manual overrides', () => {
+  const swappedHeaders = [
+    'STATUS PEGAWAI',
+    'TANGGAL LAHIR',
+    'NAMA LENGKAP',
+    'LOKASI KERJA SOTK',
+    'NIP',
+    'JABATAN FUNGSIONAL',
+    'JFA_ALT',
+  ];
+
+  const auto = resolveAutoColumnMapping(swappedHeaders);
+  assert.equal(auto.nip, 'NIP');
+  assert.equal(auto.name, 'NAMA LENGKAP');
+  assert.equal(auto.birthDate, 'TANGGAL LAHIR');
+  assert.equal(auto.statusName, 'STATUS PEGAWAI');
+  assert.equal(auto.lokasiSotk, 'LOKASI KERJA SOTK');
+  assert.equal(auto.functionalLevel, 'JABATAN FUNGSIONAL');
+
+  const overridden = resolveAutoColumnMapping(swappedHeaders, {
+    functionalLevel: 'JFA_ALT',
+    birthDate: '',
+  });
+  assert.equal(overridden.functionalLevel, 'JFA_ALT');
+  assert.equal(overridden.birthDate, '');
+  assert.equal(overridden.nip, 'NIP');
+});
+
+test('retirement bucket and filter helpers categorize active employees accurately', () => {
+  assert.equal(normalizeRetirementFilter('retired'), 'retired');
+  assert.equal(normalizeRetirementFilter('unknown_value'), 'all');
+
+  const retiredSummary = calculateRetirementSummary({
+    birthDate: '10-05-1965',
+    statusName: 'TPA PEGAWAI TETAP',
+    functionalLevel: 'Madya 1',
+    referenceDate: '2026-12-16',
+  });
+  assert.equal(getRetirementBucket(retiredSummary), 'retired');
+  assert.equal(matchesRetirementFilter(retiredSummary, 'retired'), true);
+  assert.equal(matchesRetirementFilter(retiredSummary, 'within_1y'), false);
+
+  const withinOneYear = calculateRetirementSummary({
+    birthDate: '15-08-1971',
+    statusName: 'TPA PEGAWAI TETAP',
+    referenceDate: '2026-12-16',
+  });
+  assert.equal(getRetirementBucket(withinOneYear), 'within_1y');
+  assert.equal(matchesRetirementFilter(withinOneYear, 'within_1y'), true);
+
+  const missingDob = calculateRetirementSummary({
+    birthDate: null,
+    statusName: 'DOSEN PEGAWAI TETAP',
+    functionalLevel: 'L 2',
+    referenceDate: '2026-12-16',
+  });
+  assert.equal(getRetirementBucket(missingDob), 'missing_dob');
+  assert.equal(matchesRetirementFilter(missingDob, 'missing_dob'), true);
+  assert.equal(matchesRetirementFilter(missingDob, 'all'), true);
+
+  const partTime = calculateRetirementSummary({
+    birthDate: '09-07-1971',
+    statusName: 'DOSEN PROFESIONAL PART TIME',
+    referenceDate: '2026-12-16',
+  });
+  assert.equal(getRetirementBucket(partTime), 'not_applicable');
+  assert.equal(matchesRetirementFilter(partTime, 'retired'), false);
+});
+
+test('LoginMascot renders idle, password-hidden, and password-visible moods safely', () => {
+  for (const mood of ['idle', 'identifier', 'password-hidden', 'password-visible', 'error']) {
+    const html = renderToString(React.createElement(LoginMascot, { mood }));
+    assert.ok(html.includes(`data-mood="${mood}"`));
+  }
 });

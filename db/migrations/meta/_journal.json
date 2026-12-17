@@ -8,6 +8,13 @@
       "when": 1797214655862,
       "tag": "0000_init_digisisto_schema",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797387156011,
+      "tag": "0001_add_employee_birth_date",
+      "breakpoints": true
     }
   ]
 }

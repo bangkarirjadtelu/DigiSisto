@@ -28,6 +28,7 @@ export function AddEmployeeModal() {
 
   const [nip, setNip] = useState('');
   const [name, setName] = useState('');
+  const [birthDate, setBirthDate] = useState('');
   const [job, setJob] = useState('');
   const [unit, setUnit] = useState(scopedUnit || units[1]);
   const [level, setLevel] = useState<string>(SOTK_LEVELS[2]);
@@ -54,6 +55,7 @@ export function AddEmployeeModal() {
       const result = await addEmployee({
         nip,
         name,
+        birthDate: birthDate || null,
         job,
         unit: scopedUnit || unit,
         level,
@@ -67,6 +69,7 @@ export function AddEmployeeModal() {
       }
       setNip('');
       setName('');
+      setBirthDate('');
       setJob('');
       setLocation('');
       setFunctional('');
@@ -169,6 +172,15 @@ export function AddEmployeeModal() {
               value={status}
               onChange={setStatus}
               options={EMPLOYEE_STATUS_OPTIONS}
+            />
+          </FormField>
+          <FormField label="Tanggal Lahir (Opsional)" htmlFor="emp-birth-date">
+            <Input
+              id="emp-birth-date"
+              type="date"
+              disabled={submitting}
+              value={birthDate}
+              onChange={(e) => setBirthDate(e.target.value)}
             />
           </FormField>
         </div>

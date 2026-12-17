@@ -1,15 +1,18 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { StatusBadge } from '@/components/ui/Badge';
-import { PrimaryButton } from '@/components/ui/Button';
-import { Card } from '@/components/ui/Card';
+import { Button, PrimaryButton } from '@/components/ui/Button';
 import { FormField } from '@/components/ui/FormField';
 import { Icon } from '@/components/ui/Icon';
 import { IconButton } from '@/components/ui/IconButton';
 import { Input } from '@/components/ui/Input';
 import { useAuth } from '@/context/AuthContext';
+import type { MascotMood } from '@/features/auth/LoginMascot';
 
-export function LoginForm() {
+export function LoginForm({
+  onMoodChange,
+}: {
+  onMoodChange?: (mood: MascotMood) => void;
+}) {
   const { login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -22,8 +25,27 @@ export function LoginForm() {
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [focusedField, setFocusedField] = useState<'identifier' | 'password' | null>(null);
+  const [showForgotNote, setShowForgotNote] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!onMoodChange) return;
+    if (focusedField === 'password') {
+      onMoodChange(showPassword ? 'password-visible' : 'password-hidden');
+      return;
+    }
+    if (error) {
+      onMoodChange('error');
+      return;
+    }
+    if (focusedField === 'identifier') {
+      onMoodChange('identifier');
+      return;
+    }
+    onMoodChange('idle');
+  }, [focusedField, showPassword, error, onMoodChange]);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -43,26 +65,23 @@ export function LoginForm() {
   };
 
   return (
-    <Card className="w-full max-w-md p-6 md:p-8">
-      <div className="mb-6 flex items-center justify-between gap-3">
-        <div className="ds-brand">
-          <span className="ds-brand-mark h-11! w-11!">
-            <Icon name="building" className="h-6! w-6!" />
+    <div className="mx-auto w-full max-w-[380px]">
+      <div className="mb-8">
+        <div className="ds-brand mb-7">
+          <span className="ds-brand-mark h-10! w-10!">
+            <Icon name="building" className="h-5! w-5!" />
           </span>
           <div>
             <p className="ds-brand-title">DigiSisto</p>
             <p className="ds-brand-subtitle">Sistem Pengawakan</p>
           </div>
         </div>
-        <StatusBadge tone="green">Autentikasi Terlindungi</StatusBadge>
-      </div>
 
-      <div className="mb-6">
-        <h1 className="text-xl font-bold tracking-[-0.5px] text-text-primary">
-          Masuk ke Sistem Pengawakan
+        <h1 className="text-2xl font-bold tracking-[-0.025em] text-text-primary">
+          Masuk ke DigiSisto
         </h1>
-        <p className="mt-1.5 text-sm text-text-secondary">
-          Gunakan akun pengelola terdaftar untuk mengakses dashboard, formasi, dan laporan kepegawaian.
+        <p className="mt-2 text-sm text-text-secondary">
+          Gunakan akun institusi terkelola Anda untuk melanjutkan.
         </p>
       </div>
 
@@ -72,7 +91,7 @@ export function LoginForm() {
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit} className="space-y-5">
         <FormField label="Email atau NIP" htmlFor="login-identifier">
           <Input
             id="login-identifier"
@@ -81,15 +100,32 @@ export function LoginForm() {
             required
             disabled={submitting}
             value={identifier}
+            onFocus={() => setFocusedField('identifier')}
+            onBlur={() => setFocusedField((prev) => (prev === 'identifier' ? null : prev))}
             onChange={(e) => {
               setIdentifier(e.target.value);
               if (error) setError('');
             }}
-            placeholder="Masukkan email institusi atau NIP"
+            placeholder="nama@institusi.ac.id atau NIP"
+            className="h-11 bg-surface px-3.5"
           />
         </FormField>
 
-        <FormField label="Kata Sandi" htmlFor="login-password">
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <label htmlFor="login-password" className="ds-form-label">
+              Kata Sandi
+            </label>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setShowForgotNote((prev) => !prev)}
+              className="min-h-0! h-auto px-1 py-0 text-xs font-medium text-primary hover:bg-transparent hover:underline"
+            >
+              Lupa kata sandi?
+            </Button>
+          </div>
           <div className="relative">
             <Input
               id="login-password"
@@ -98,12 +134,14 @@ export function LoginForm() {
               required
               disabled={submitting}
               value={password}
+              onFocus={() => setFocusedField('password')}
+              onBlur={() => setFocusedField((prev) => (prev === 'password' ? null : prev))}
               onChange={(e) => {
                 setPassword(e.target.value);
                 if (error) setError('');
               }}
               placeholder="Masukkan kata sandi"
-              className="pr-12"
+              className="h-11 bg-surface pl-3.5 pr-12"
             />
             <IconButton
               type="button"
@@ -111,25 +149,26 @@ export function LoginForm() {
               disabled={submitting}
               icon={showPassword ? 'eyeOff' : 'eye'}
               label={showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
+              onMouseDown={(e) => e.preventDefault()}
               onClick={() => setShowPassword((prev) => !prev)}
-              className="absolute right-0 top-0 min-h-10 text-text-secondary hover:text-text-primary"
+              className="absolute right-0.5 top-0.5 min-h-10 text-text-secondary hover:text-text-primary"
             />
           </div>
-        </FormField>
+          {showForgotNote && (
+            <p className="pt-1 text-xs leading-5 text-text-secondary">
+              Silakan hubungi Super Admin SDM unit Anda untuk reset kata sandi akun.
+            </p>
+          )}
+        </div>
 
         <PrimaryButton
           type="submit"
           loading={submitting}
-          className="w-full"
+          className="h-11 w-full text-sm font-semibold"
         >
-          <Icon name="lock" className="h-4! w-4!" />
           {submitting ? 'Memverifikasi...' : 'Masuk'}
         </PrimaryButton>
       </form>
-
-      <p className="mt-6 text-center text-xs leading-5 text-text-secondary">
-        Akses dikelola secara terpusat oleh Super Admin SDM melalui sesi cookie terenkripsi.
-      </p>
-    </Card>
+    </div>
   );
 }

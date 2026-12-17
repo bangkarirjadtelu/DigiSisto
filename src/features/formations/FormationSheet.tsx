@@ -1,3 +1,4 @@
+import { EmployeeAgeCell, RemainingRetirementCell } from '@/components/shared/RetirementCells';
 import { TabStrip } from '@/components/shared/TabStrip';
 import { StatusBadge } from '@/components/ui/Badge';
 import { Button, PrimaryButton, SecondaryButton } from '@/components/ui/Button';
@@ -18,6 +19,11 @@ import { FormationDetailModal } from '@/features/formations/FormationDetailModal
 import { useFormationSheet } from '@/features/formations/useFormationSheet';
 import type { Position } from '@/types/workforce';
 import { getHistoryEventMeta } from '@/utils/historyLabels';
+import {
+  RETIREMENT_FILTER_OPTIONS,
+  calculateRetirementSummary,
+  type RetirementFilterKey,
+} from '@/utils/retirement';
 
 const SHEET_COLUMN_LABELS = [
   'Kelp Posisi',
@@ -29,7 +35,8 @@ const SHEET_COLUMN_LABELS = [
   'Unit Pegawai',
   'Fungsional',
   'Status',
-  'Kode',
+  'Usia',
+  'Sisa Masa Purna',
   'Aksi',
 ];
 
@@ -105,6 +112,32 @@ export function FormationSheet({
                   : ''}
               </p>
             </div>
+            {sheet.view === 'all' && (
+              <label
+                className={`flex items-center gap-1.5 text-xs ${
+                  (sheet.summary.archivedFormations ?? 0) === 0 && !sheet.includeArchived
+                    ? 'cursor-not-allowed text-text-secondary opacity-70'
+                    : 'text-text-muted'
+                }`}
+                title={
+                  (sheet.summary.archivedFormations ?? 0) === 0
+                    ? 'Belum ada formasi dinamis yang diarsipkan'
+                    : 'Sertakan formasi yang diarsipkan dalam daftar'
+                }
+              >
+                <Input
+                  type="checkbox"
+                  disabled={(sheet.summary.archivedFormations ?? 0) === 0 && !sheet.includeArchived}
+                  checked={sheet.includeArchived}
+                  onChange={(e) => {
+                    sheet.setIncludeArchived(e.target.checked);
+                    sheet.setPage(1);
+                  }}
+                  className="min-h-0! h-3.5 w-3.5 p-0!"
+                />
+                Tampilkan arsip ({(sheet.summary.archivedFormations ?? 0).toLocaleString('id-ID')})
+              </label>
+            )}
           </div>
 
           {sheet.view === 'kosong' && (
@@ -198,8 +231,8 @@ export function FormationSheet({
                 <SearchInput
                   value={sheet.search}
                   onChange={(e) => sheet.setSearch(e.target.value)}
-                  placeholder="Cari nama, NIP, kelompok, atau lokasi kerja..."
-                  wrapperClassName="w-full min-w-[260px] md:flex-[1.4]"
+                  placeholder="Cari nama, NIP, kelompok, atau lokasi..."
+                  wrapperClassName="w-full md:min-w-[180px]! md:flex-[1.3]!"
                 />
                 <Select
                   label="Kelompok posisi"
@@ -209,7 +242,7 @@ export function FormationSheet({
                     { value: 'all', label: 'Semua kelompok' },
                     ...sheet.options.groups.map((g) => ({ value: g, label: g })),
                   ]}
-                  className="w-full sm:w-[180px]"
+                  className="w-full sm:w-[155px]"
                   selectClassName="w-full truncate"
                 />
                 <Select
@@ -220,7 +253,7 @@ export function FormationSheet({
                     { value: 'all', label: 'Semua level' },
                     ...sheet.options.levels.map((l) => ({ value: l, label: `Level ${l}` })),
                   ]}
-                  className="w-full sm:w-[145px]"
+                  className="w-full sm:w-[125px]"
                   selectClassName="w-full"
                 />
                 <Select
@@ -236,7 +269,7 @@ export function FormationSheet({
                           ...sheet.options.units.map((u) => ({ value: u, label: u })),
                         ]
                   }
-                  className="w-full sm:w-[155px]"
+                  className="w-full sm:w-[135px]"
                   selectClassName="w-full truncate"
                 />
                 <Select
@@ -251,21 +284,17 @@ export function FormationSheet({
                     { value: 'vacant', label: 'Kosong' },
                     { value: 'zero', label: 'Formasi 0' },
                   ]}
-                  className="w-full sm:w-[155px]"
+                  className="w-full sm:w-[140px]"
                   selectClassName="w-full"
                 />
-                <label className="flex items-center gap-1.5 text-xs text-text-muted">
-                  <Input
-                    type="checkbox"
-                    checked={sheet.includeArchived}
-                    onChange={(e) => {
-                      sheet.setIncludeArchived(e.target.checked);
-                      sheet.setPage(1);
-                    }}
-                    className="min-h-0! h-3.5 w-3.5 p-0!"
-                  />
-                  Tampilkan arsip
-                </label>
+                <Select
+                  label="Masa purna"
+                  value={sheet.retirementFilter}
+                  onChange={(v) => sheet.setRetirementFilter(v as RetirementFilterKey)}
+                  options={RETIREMENT_FILTER_OPTIONS}
+                  className="w-full sm:w-[155px]"
+                  selectClassName="w-full truncate"
+                />
                 <Button
                   variant="outline"
                   disabled={!sheet.hasActiveFilters}
@@ -287,7 +316,7 @@ export function FormationSheet({
                 <LoadingState label="Memuat Master Formasi SOTK 0337..." />
               ) : (
                 <div className="ds-table-scroll">
-                  <DataTable density="sheet" className="ds-sheet-table min-w-[1040px]">
+                  <DataTable density="sheet" className="ds-sheet-table table-fixed min-w-[980px]">
                     <colgroup>
                       {SHEET_COLUMN_LABELS.map((_, idx) => (
                         <col key={idx} />
@@ -308,12 +337,20 @@ export function FormationSheet({
                     <tbody>
                       {sheet.items.map((row) => {
                         const isVacant = !row.employeeId && row.quota > 0;
+                        const hasOccupant = Boolean(row.employeeName);
+                        const retirement = hasOccupant
+                          ? calculateRetirementSummary({
+                              birthDate: row.employeeBirthDate,
+                              statusName: row.employeeStatus,
+                              functionalLevel: row.functionalLevel,
+                            })
+                          : null;
                         return (
                           <tr
                             key={row.id}
                             className={row.isArchived ? 'opacity-60' : undefined}
                           >
-                            <td className="font-semibold text-text-primary break-words">
+                            <td className="font-semibold text-text-primary break-words" title={`Kode SOTK: ${row.code}`}>
                               {row.groupName}
                               {row.isExpandable && (
                                 <span className="mt-0.5 block text-[10px] font-medium text-primary">
@@ -351,8 +388,19 @@ export function FormationSheet({
                                 '—'
                               )}
                             </td>
-                            <td className="text-[11px] tabular-nums text-text-secondary">
-                              {row.code}
+                            <td className="text-center whitespace-nowrap">
+                              {retirement ? (
+                                <EmployeeAgeCell summary={retirement} />
+                              ) : (
+                                <span className="text-text-secondary">—</span>
+                              )}
+                            </td>
+                            <td className="whitespace-nowrap">
+                              {retirement ? (
+                                <RemainingRetirementCell summary={retirement} />
+                              ) : (
+                                <span className="text-text-secondary">—</span>
+                              )}
                             </td>
                             <td className="text-center">
                               <IconButton
@@ -423,6 +471,8 @@ export function FormationSheet({
         setSkNumber={sheet.setSkNumber}
         actionNote={sheet.actionNote}
         setActionNote={sheet.setActionNote}
+        keepExistingAssignments={sheet.keepExistingAssignments}
+        setKeepExistingAssignments={sheet.setKeepExistingAssignments}
         submitting={sheet.submitting}
         onAssign={sheet.submitAssign}
         onVacate={sheet.submitVacate}

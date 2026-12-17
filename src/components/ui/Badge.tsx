@@ -15,14 +15,16 @@ export function Badge({
   tone = 'green',
   dot = false,
   className = '',
+  title,
 }: {
   children: ReactNode;
   tone?: BadgeTone;
   dot?: boolean;
   className?: string;
+  title?: string;
 }) {
   return (
-    <span className={`ds-status-badge ${toneClasses[tone]} ${className}`.trim()}>
+    <span title={title} className={`ds-status-badge ${toneClasses[tone]} ${className}`.trim()}>
       {dot && <span className="h-1.5 w-1.5 rounded-full bg-current" />}
       {children}
     </span>

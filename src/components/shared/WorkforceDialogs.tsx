@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { ConfirmationDialog } from '@/components/shared/ConfirmationDialog';
+import { RemainingRetirementCell } from '@/components/shared/RetirementCells';
 import { StatusBadge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { FormField } from '@/components/ui/FormField';
@@ -18,6 +19,7 @@ import {
   formatCompactTimestamp,
   getHistoryEventMeta,
 } from '@/utils/historyLabels';
+import { calculateRetirementSummary, formatBirthDateId } from '@/utils/retirement';
 
 const STATUS_OPTIONS = [
   'DOSEN PEGAWAI TETAP',
@@ -47,6 +49,7 @@ function EmployeeDetailModalContent({
   const [submitting, setSubmitting] = useState(false);
 
   const [name, setName] = useState(employee.name);
+  const [birthDate, setBirthDate] = useState(employee.birthDate || '');
   const [unitCode, setUnitCode] = useState(employee.unit);
   const [structuralPosition, setStructuralPosition] = useState(employee.job);
   const [functionalLevel, setFunctionalLevel] = useState(
@@ -67,6 +70,7 @@ function EmployeeDetailModalContent({
         if (!active) return;
         setDetailData(res);
         setName(res.employee.name);
+        setBirthDate(res.employee.birthDate || '');
         setUnitCode(res.employee.unit);
         setStructuralPosition(res.employee.job);
         setFunctionalLevel(
@@ -89,6 +93,11 @@ function EmployeeDetailModalContent({
 
   const activeEmployee = detailData?.employee || employee;
   const employeeId = activeEmployee.id;
+  const retirementSummary = calculateRetirementSummary({
+    birthDate: activeEmployee.birthDate,
+    statusName: activeEmployee.status,
+    functionalLevel: activeEmployee.functional,
+  });
 
   const handleSaveEdit = async (e: FormEvent) => {
     e.preventDefault();
@@ -98,6 +107,7 @@ function EmployeeDetailModalContent({
     try {
       const res = await updateEmployee(employeeId, {
         name,
+        birthDate: birthDate || null,
         unitCode: scopedUnit || unitCode,
         structuralPosition,
         functionalLevel,
@@ -215,6 +225,15 @@ function EmployeeDetailModalContent({
                 }
               />
             </FormField>
+            <FormField label="Tanggal Lahir" htmlFor="edit-emp-birth-date">
+              <Input
+                id="edit-emp-birth-date"
+                type="date"
+                disabled={submitting}
+                value={birthDate}
+                onChange={(e) => setBirthDate(e.target.value)}
+              />
+            </FormField>
           </div>
           <div className="flex justify-end gap-2 border-t border-border pt-3">
             <Button
@@ -237,12 +256,25 @@ function EmployeeDetailModalContent({
               ['Unit kerja', activeEmployee.unit],
               ['Fungsional', activeEmployee.functional || '—'],
               ['Lokasi kerja', activeEmployee.location],
+              ['Tanggal lahir', formatBirthDateId(activeEmployee.birthDate)],
+              ['Usia', retirementSummary.ageLabel],
             ].map(([k, v]) => (
               <div key={k}>
                 <p className="mb-0.5 text-xs text-text-secondary">{k}</p>
                 <p className="text-sm font-medium">{v}</p>
               </div>
             ))}
+            <div className="col-span-2">
+              <p className="mb-1 text-xs text-text-secondary">Sisa masa purna</p>
+              <div className="flex flex-wrap items-center gap-2 text-sm font-medium">
+                <RemainingRetirementCell summary={retirementSummary} />
+                {retirementSummary.detailLabel !== '—' && (
+                  <span className="text-xs font-normal text-text-secondary">
+                    ({retirementSummary.detailLabel})
+                  </span>
+                )}
+              </div>
+            </div>
           </div>
 
           {confirmDeactivate && (

@@ -13,6 +13,7 @@ export interface SelectableEmployee {
   name: string;
   unitCode: string;
   structuralPosition: string;
+  statusName?: string;
 }
 
 export function EmployeeSearch({
@@ -49,6 +50,7 @@ export function EmployeeSearch({
           name: string;
           unitCode: string;
           structuralPosition: string;
+          statusName?: string;
         }>;
       }>(`/api/employees?${params.toString()}`, { signal: controller.signal })
         .then((res) => {

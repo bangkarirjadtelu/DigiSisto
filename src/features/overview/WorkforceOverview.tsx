@@ -11,7 +11,6 @@ import { SOTK_LEVELS } from '@/constants/sotk';
 import { useAuth } from '@/context/AuthContext';
 import { useWorkforce } from '@/context/WorkforceContext';
 import { PositionTable } from '@/features/formations/PositionTable';
-import { getHistoryEventMeta } from '@/utils/historyLabels';
 
 const DASHBOARD_TABS = [
   { id: 'ringkasan', label: 'Ringkasan', icon: 'grid' },
@@ -99,13 +98,49 @@ export function WorkforceOverview() {
   const yMax = yStep * 3;
   const yTicks = [yMax, yStep * 2, yStep, 0];
 
-  const topVacantUnits = (dashboard?.distributions.byUnitFormations ?? [])
+  const vacantUnits = (dashboard?.distributions.byUnitFormations ?? [])
     .filter((u) => u.vacant > 0)
-    .sort((a, b) => b.vacant - a.vacant)
-    .slice(0, 4);
+    .sort((a, b) => b.vacant - a.vacant);
+  const topVacantUnits = vacantUnits.slice(0, 6);
   const maxUnitVacant = Math.max(...topVacantUnits.map((u) => u.vacant), 1);
 
-  const recentActivities = dashboard?.recentActivities ?? [];
+  const retirementCounts = dashboard?.retirement?.counts ?? {
+    retired: 0,
+    withinOneYear: 0,
+    oneToThreeYears: 0,
+    beyondThreeYears: 0,
+    missingBirthDate: 0,
+    notApplicable: 0,
+    eligibleWithBirthDate: 0,
+  };
+  const retirementBuckets = [
+    {
+      label: 'Sudah Purna',
+      count: retirementCounts.retired,
+      barClass: 'bg-danger',
+      textClass: 'text-danger',
+    },
+    {
+      label: '≤ 1 Tahun',
+      count: retirementCounts.withinOneYear,
+      barClass: 'bg-chart-warning',
+      textClass: 'text-warning-text',
+    },
+    {
+      label: '1–3 Tahun',
+      count: retirementCounts.oneToThreeYears,
+      barClass: 'bg-primary-hover',
+      textClass: 'text-primary',
+    },
+    {
+      label: '> 3 Tahun',
+      count: retirementCounts.beyondThreeYears,
+      barClass: 'bg-success',
+      textClass: 'text-success-text',
+    },
+  ];
+  const maxRetirementBucket = Math.max(...retirementBuckets.map((b) => b.count), 1);
+  const upcomingRetirees = dashboard?.retirement?.upcomingEmployees ?? [];
 
   const handleTabChange = (tabId: string) => {
     if (tabId === 'ringkasan') {
@@ -270,7 +305,7 @@ export function WorkforceOverview() {
               </div>
             </Card>
 
-            <Card className="flex flex-col justify-between p-4 xl:col-span-3">
+            <Card className="flex flex-col p-4 xl:col-span-3">
               <Section
                 title="Formasi Kosong"
                 subtitle="Top unit membutuhkan"
@@ -285,7 +320,7 @@ export function WorkforceOverview() {
                   </Button>
                 }
               />
-              <div className="mt-3 space-y-3">
+              <div className="mt-4 flex-1 space-y-2.5">
                 {topVacantUnits.length > 0 ? (
                   topVacantUnits.map((unitItem) => (
                     <div key={unitItem.label}>
@@ -293,7 +328,9 @@ export function WorkforceOverview() {
                         <span className="truncate font-medium text-text-muted">
                           {unitItem.label}
                         </span>
-                        <span className="shrink-0 font-semibold">{unitItem.vacant}</span>
+                        <span className="shrink-0 font-semibold tabular-nums">
+                          {unitItem.vacant}
+                        </span>
                       </div>
                       <div className="h-1.5 rounded-full bg-chart-soft">
                         <div
@@ -311,47 +348,102 @@ export function WorkforceOverview() {
                   </p>
                 )}
               </div>
+              {vacantUnits.length > 0 && (
+                <div className="mt-3 rounded-lg bg-surface-tint px-3 py-1.5 text-[11px] text-primary">
+                  <span className="font-medium">{vacantUnits.length} unit</span> memiliki formasi
+                  kosong ({vacant.toLocaleString('id-ID')} slot).
+                </div>
+              )}
             </Card>
 
-            <Card className="flex flex-col justify-between p-4 xl:col-span-3">
+            <Card className="flex flex-col p-4 xl:col-span-3">
               <Section
-                title="Aktivitas Terkini"
-                subtitle="Perubahan pengawakan nyata"
+                title="Monitoring Masa Purna"
+                subtitle="Proyeksi pensiun pegawai aktif"
                 aside={
                   <Button
                     variant="ghost"
                     size="sm"
-                    onClick={() => navigate('Riwayat Pengawakan')}
+                    onClick={() => navigate('Data Pegawai')}
                     className="min-h-0! h-auto px-1 text-[11px] text-primary"
                   >
-                    Riwayat →
+                    Pegawai →
                   </Button>
                 }
               />
-              <div className="mt-3 space-y-2.5">
-                {recentActivities.length > 0 ? (
-                  recentActivities.slice(0, 4).map((act) => (
-                    <div
-                      key={act.id}
-                      className="rounded-lg border border-border bg-surface-warm/50 px-3 py-2 text-[11px]"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-semibold text-primary">
-                          {getHistoryEventMeta(act.type).label}
-                        </span>
-                        <span className="text-text-secondary">
-                          {new Date(act.createdAt).toLocaleDateString('id-ID')}
-                        </span>
+
+              {retirementCounts.eligibleWithBirthDate > 0 ? (
+                <div className="mt-3 space-y-3">
+                  <div className="space-y-2">
+                    {retirementBuckets.map((bucket) => (
+                      <div key={bucket.label}>
+                        <div className="mb-1 flex justify-between gap-2 text-[11px]">
+                          <span className="truncate font-medium text-text-muted">
+                            {bucket.label}
+                          </span>
+                          <span className={`shrink-0 font-semibold tabular-nums ${bucket.textClass}`}>
+                            {bucket.count.toLocaleString('id-ID')}
+                          </span>
+                        </div>
+                        <div className="h-1.5 rounded-full bg-chart-soft">
+                          <div
+                            className={`h-1.5 rounded-full ${bucket.barClass}`}
+                            style={{
+                              width: `${bucket.count > 0 ? Math.max(4, (bucket.count / maxRetirementBucket) * 100) : 0}%`,
+                            }}
+                          />
+                        </div>
                       </div>
-                      <p className="mt-0.5 line-clamp-2 text-text-primary">{act.description}</p>
+                    ))}
+                  </div>
+
+                  {upcomingRetirees.length > 0 && (
+                    <div className="space-y-1.5 border-t border-border pt-2.5">
+                      <p className="text-[10px] font-semibold uppercase tracking-wide text-text-secondary">
+                        Terdekat / Perlu Tindak Lanjut
+                      </p>
+                      {upcomingRetirees.map((emp) => (
+                        <div
+                          key={emp.id}
+                          className="flex items-center justify-between gap-2 rounded-lg border border-border bg-surface-warm/60 px-2.5 py-1.5 text-[11px]"
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate font-semibold text-text-primary">{emp.name}</p>
+                            <p className="truncate text-[10px] text-text-secondary">
+                              {emp.unitCode}
+                              {emp.functionalLevel ? ` · ${emp.functionalLevel}` : ''}
+                              {emp.ageYears !== null ? ` · ${emp.ageYears} thn` : ''}
+                            </p>
+                          </div>
+                          <StatusBadge
+                            tone={emp.tone === 'red' ? 'red' : emp.tone === 'amber' ? 'amber' : 'gray'}
+                            title={emp.detailLabel}
+                            className="shrink-0"
+                          >
+                            {emp.remainingLabel}
+                          </StatusBadge>
+                        </div>
+                      ))}
                     </div>
-                  ))
-                ) : (
-                  <p className="py-6 text-center text-xs text-text-secondary">
-                    Belum ada aktivitas perubahan tercatat di database.
+                  )}
+                </div>
+              ) : (
+                <div className="mt-4 space-y-2.5 rounded-lg border border-border bg-surface-warm/60 p-3 text-center text-xs">
+                  <p className="text-text-secondary">
+                    Belum ada data tanggal lahir pegawai untuk menghitung proyeksi masa purna.
                   </p>
-                )}
-              </div>
+                  {canImport && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => routerNavigate('/employees?tab=import')}
+                    >
+                      <Icon name="upload" className="h-3.5! w-3.5!" />
+                      Impor Data Excel
+                    </Button>
+                  )}
+                </div>
+              )}
             </Card>
           </div>
         </>

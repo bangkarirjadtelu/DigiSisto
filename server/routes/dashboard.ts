@@ -3,6 +3,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { getDb, schema } from '../../db/index.js';
 import { assertPermission, authenticateRequest, resolveUnitScope } from '../lib/auth.js';
 import { sendJson } from '../lib/http.js';
+import { calculateRetirementSummary, getRetirementBucket } from '../../src/utils/retirement.js';
 
 export async function handleDashboardRoute(
   req: IncomingMessage,
@@ -46,6 +47,7 @@ export async function handleDashboardRoute(
     externalRows,
     recentFormationEvents,
     recentEmployeeEvents,
+    activeEmployeesForRetirement,
   ] = await Promise.all([
     db
       .select({
@@ -121,6 +123,18 @@ export async function handleDashboardRoute(
       .from(schema.employeeHistory)
       .orderBy(desc(schema.employeeHistory.createdAt))
       .limit(12),
+    db
+      .select({
+        id: schema.employees.id,
+        nip: schema.employees.nip,
+        name: schema.employees.name,
+        unitCode: schema.employees.unitCode,
+        birthDate: schema.employees.birthDate,
+        statusName: schema.employees.statusName,
+        functionalLevel: schema.employees.functionalLevel,
+      })
+      .from(schema.employees)
+      .where(and(...employeeConditions)),
   ]);
 
   const totalFormations = formationRows.length;
@@ -181,6 +195,80 @@ export async function handleDashboardRoute(
     .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
     .slice(0, 10);
 
+  const retirementCounts = {
+    retired: 0,
+    withinOneYear: 0,
+    oneToThreeYears: 0,
+    beyondThreeYears: 0,
+    missingBirthDate: 0,
+    notApplicable: 0,
+    eligibleWithBirthDate: 0,
+  };
+
+  const retirementWatchCandidates: Array<{
+    id: string;
+    nip: string;
+    name: string;
+    unitCode: string;
+    statusName: string;
+    functionalLevel: string;
+    ageYears: number | null;
+    retirementAge: number | null;
+    remainingLabel: string;
+    detailLabel: string;
+    tone: 'red' | 'amber' | 'neutral';
+    sortMonths: number;
+  }> = [];
+
+  for (const emp of activeEmployeesForRetirement) {
+    const summary = calculateRetirementSummary({
+      birthDate: emp.birthDate,
+      statusName: emp.statusName,
+      functionalLevel: emp.functionalLevel,
+    });
+
+    const bucket = getRetirementBucket(summary);
+    if (bucket === 'not_applicable') {
+      retirementCounts.notApplicable += 1;
+      continue;
+    }
+    if (bucket === 'missing_dob' || summary.totalRemainingMonths === null) {
+      retirementCounts.missingBirthDate += 1;
+      continue;
+    }
+
+    retirementCounts.eligibleWithBirthDate += 1;
+    if (bucket === 'retired') {
+      retirementCounts.retired += 1;
+    } else if (bucket === 'within_1y') {
+      retirementCounts.withinOneYear += 1;
+    } else if (bucket === '1_to_3y') {
+      retirementCounts.oneToThreeYears += 1;
+    } else {
+      retirementCounts.beyondThreeYears += 1;
+    }
+
+    retirementWatchCandidates.push({
+      id: emp.id,
+      nip: emp.nip,
+      name: emp.name,
+      unitCode: emp.unitCode,
+      statusName: emp.statusName,
+      functionalLevel: emp.functionalLevel,
+      ageYears: summary.ageYears,
+      retirementAge: summary.retirementAge,
+      remainingLabel: summary.remainingLabel,
+      detailLabel: summary.detailLabel,
+      tone: summary.tone,
+      sortMonths: summary.totalRemainingMonths,
+    });
+  }
+
+  const upcomingEmployees = retirementWatchCandidates
+    .sort((a, b) => a.sortMonths - b.sortMonths)
+    .slice(0, 3)
+    .map(({ sortMonths: _sortMonths, ...rest }) => rest);
+
   sendJson(res, 200, {
     ok: true,
     scope: {
@@ -206,5 +294,9 @@ export async function handleDashboardRoute(
       byStatus: statusRows,
     },
     recentActivities: combinedActivities,
+    retirement: {
+      counts: retirementCounts,
+      upcomingEmployees,
+    },
   });
 }

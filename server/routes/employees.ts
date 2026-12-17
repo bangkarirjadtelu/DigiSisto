@@ -12,11 +12,35 @@ import {
 } from '../lib/auth.js';
 import { HttpError, getClientIp, readJsonBody, sendJson } from '../lib/http.js';
 import { ensureEmployeeStatus, ensureOrganizationalUnit } from '../lib/lookups.js';
+import {
+  calculateRetirementSummary,
+  matchesRetirementFilter,
+  normalizeRetirementFilter,
+  parseBirthDateToIso,
+} from '../../src/utils/retirement.js';
+
+const optionalBirthDateSchema = z
+  .union([z.string().trim(), z.null()])
+  .optional()
+  .transform((val, ctx) => {
+    if (val === undefined) return undefined;
+    if (val === null || val === '') return null;
+    const iso = parseBirthDateToIso(val);
+    if (!iso) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Format tanggal lahir tidak valid (gunakan YYYY-MM-DD atau DD-MM-YYYY).',
+      });
+      return z.NEVER;
+    }
+    return iso;
+  });
 
 const createEmployeeSchema = z
   .object({
     nip: z.string().trim().min(3, 'NIP minimal 3 karakter.').max(64),
     name: z.string().trim().min(2, 'Nama pegawai minimal 2 karakter.').max(200),
+    birthDate: optionalBirthDateSchema,
     unitCode: z.string().trim().min(1, 'Unit kerja wajib dipilih.').max(64),
     structuralPosition: z.string().trim().max(200).default('Staf Administrasi'),
     functionalLevel: z.string().trim().max(80).default(''),
@@ -31,6 +55,7 @@ const createEmployeeSchema = z
 const updateEmployeeSchema = z
   .object({
     name: z.string().trim().min(2).max(200).optional(),
+    birthDate: optionalBirthDateSchema,
     unitCode: z.string().trim().min(1).max(64).optional(),
     structuralPosition: z.string().trim().max(200).optional(),
     functionalLevel: z.string().trim().max(80).optional(),
@@ -99,6 +124,7 @@ export async function handleEmployeesRoute(
     const unitScope = resolveUnitScope(session, url.searchParams.get('unit'));
     const statusFilter = (url.searchParams.get('status') || '').trim();
     const positionFilter = (url.searchParams.get('position') || '').trim();
+    const retirementFilter = normalizeRetirementFilter(url.searchParams.get('retirement'));
     const includeInactive = url.searchParams.get('includeInactive') === 'true';
 
     const conditions = [];
@@ -128,36 +154,63 @@ export async function handleEmployeesRoute(
 
     const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
 
-    const [countRows, rows] = await Promise.all([
-      db
-        .select({ total: sql<number>`count(*)::int` })
-        .from(schema.employees)
-        .where(whereClause),
-      db
-        .select({
-          id: schema.employees.id,
-          nip: schema.employees.nip,
-          name: schema.employees.name,
-          unitCode: schema.employees.unitCode,
-          structuralPosition: schema.employees.structuralPosition,
-          functionalLevel: schema.employees.functionalLevel,
-          workLocation: schema.employees.workLocation,
-          statusName: schema.employees.statusName,
-          level1: schema.employees.level1,
-          level2: schema.employees.level2,
-          level3: schema.employees.level3,
-          isActive: schema.employees.isActive,
-          createdAt: schema.employees.createdAt,
-          updatedAt: schema.employees.updatedAt,
-        })
+    const selectEmployeeFields = {
+      id: schema.employees.id,
+      nip: schema.employees.nip,
+      name: schema.employees.name,
+      birthDate: schema.employees.birthDate,
+      unitCode: schema.employees.unitCode,
+      structuralPosition: schema.employees.structuralPosition,
+      functionalLevel: schema.employees.functionalLevel,
+      workLocation: schema.employees.workLocation,
+      statusName: schema.employees.statusName,
+      level1: schema.employees.level1,
+      level2: schema.employees.level2,
+      level3: schema.employees.level3,
+      isActive: schema.employees.isActive,
+      createdAt: schema.employees.createdAt,
+      updatedAt: schema.employees.updatedAt,
+    };
+
+    let rows;
+    let total: number;
+
+    if (retirementFilter === 'all') {
+      const [countRows, pagedRows] = await Promise.all([
+        db
+          .select({ total: sql<number>`count(*)::int` })
+          .from(schema.employees)
+          .where(whereClause),
+        db
+          .select(selectEmployeeFields)
+          .from(schema.employees)
+          .where(whereClause)
+          .orderBy(asc(schema.employees.name))
+          .limit(pageSize)
+          .offset((page - 1) * pageSize),
+      ]);
+      rows = pagedRows;
+      total = countRows[0]?.total ?? 0;
+    } else {
+      const allMatched = await db
+        .select(selectEmployeeFields)
         .from(schema.employees)
         .where(whereClause)
-        .orderBy(asc(schema.employees.name))
-        .limit(pageSize)
-        .offset((page - 1) * pageSize),
-    ]);
+        .orderBy(asc(schema.employees.name));
 
-    const total = countRows[0]?.total ?? 0;
+      const filtered = allMatched.filter((row) =>
+        matchesRetirementFilter(
+          calculateRetirementSummary({
+            birthDate: row.birthDate,
+            statusName: row.statusName,
+            functionalLevel: row.functionalLevel,
+          }),
+          retirementFilter,
+        ),
+      );
+      total = filtered.length;
+      rows = filtered.slice((page - 1) * pageSize, page * pageSize);
+    }
 
     sendJson(res, 200, {
       ok: true,
@@ -200,6 +253,7 @@ export async function handleEmployeesRoute(
         .values({
           nip: payload.nip.trim(),
           name: payload.name.trim(),
+          birthDate: payload.birthDate ?? null,
           unitId: unit.id,
           unitCode: unit.code,
           structuralPosition: payload.structuralPosition.trim() || 'Staf Administrasi',
@@ -350,6 +404,10 @@ export async function handleEmployeesRoute(
         updateValues.name = payload.name;
         changes.push(`nama (${current.name} → ${payload.name})`);
       }
+      if (payload.birthDate !== undefined && payload.birthDate !== (current.birthDate ?? null)) {
+        updateValues.birthDate = payload.birthDate;
+        changes.push(`tanggal lahir (${current.birthDate || '-'} → ${payload.birthDate || '-'})`);
+      }
       if (payload.unitCode !== undefined) {
         const nextUnit = payload.unitCode.trim().toUpperCase();
         assertRecordUnitAllowed(session, nextUnit);
@@ -418,6 +476,7 @@ export async function handleEmployeesRoute(
           changeType,
           oldValue: {
             name: current.name,
+            birthDate: current.birthDate,
             unitCode: current.unitCode,
             structuralPosition: current.structuralPosition,
             functionalLevel: current.functionalLevel,
@@ -427,6 +486,7 @@ export async function handleEmployeesRoute(
           },
           newValue: {
             name: next.name,
+            birthDate: next.birthDate,
             unitCode: next.unitCode,
             structuralPosition: next.structuralPosition,
             functionalLevel: next.functionalLevel,

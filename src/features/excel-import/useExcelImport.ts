@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, apiRequest } from '@/services/api';
 import type { ImportLog } from '@/types/workforce';
+import type {
+  DetectedExcelHeader,
+  ImportColumnMapping,
+  ImportMappingFieldKey,
+} from '@/utils/importMapping';
 
 export type ImportDiffStatus =
   | 'NEW'
@@ -47,6 +52,9 @@ export interface ImportPreviewState {
   };
   previewRows: ImportPreviewRow[];
   errors: ImportPreviewRow[];
+  excelHeaders: DetectedExcelHeader[];
+  columnMapping: Record<ImportMappingFieldKey, string>;
+  autoDetectedMapping: Record<ImportMappingFieldKey, string>;
 }
 
 interface BatchListResponse {
@@ -72,7 +80,12 @@ function fileToBase64(file: File): Promise<string> {
       const result = typeof reader.result === 'string' ? reader.result : '';
       resolve(result);
     };
-    reader.onerror = () => reject(new Error('Gagal membaca file Excel dari perangkat.'));
+    reader.onerror = () =>
+      reject(
+        new Error(
+          'Gagal membaca file Excel dari perangkat (pastikan file tidak sedang dibuka/terkunci di Excel, lalu pilih ulang file).',
+        ),
+      );
     reader.readAsDataURL(file);
   });
 }
@@ -151,7 +164,7 @@ export function useExcelImport(
     setFile(f);
   };
 
-  const requestPreview = async () => {
+  const requestPreview = async (columnMapping?: ImportColumnMapping) => {
     if (!file || parsing) return;
     setParsing(true);
     setImportError('');
@@ -162,12 +175,16 @@ export function useExcelImport(
         body: {
           filename: file.name,
           contentBase64,
+          ...(columnMapping ? { columnMapping } : {}),
         },
       });
       setPreviewData({
         batch: res.batch,
         previewRows: res.previewRows,
         errors: res.errors,
+        excelHeaders: res.excelHeaders || [],
+        columnMapping: res.columnMapping,
+        autoDetectedMapping: res.autoDetectedMapping,
       });
       setReviewed(false);
       setUpdateExisting(true);
@@ -176,7 +193,17 @@ export function useExcelImport(
       setPreview(true);
       void loadBatches();
     } catch (err) {
-      const msg = err instanceof ApiError ? err.message : 'Gagal memproses pratinjau file Excel.';
+      let msg = 'Gagal memproses pratinjau file Excel.';
+      if (err instanceof ApiError) {
+        msg = err.message;
+      } else if (err instanceof Error) {
+        if (/failed to fetch|networkerror|load failed/i.test(err.message)) {
+          msg =
+            'Koneksi ke server terputus saat mengunggah file. Pastikan dev server berjalan lalu muat ulang halaman dan coba lagi.';
+        } else if (err.message) {
+          msg = err.message;
+        }
+      }
       setImportError(msg);
       notify(msg);
     } finally {

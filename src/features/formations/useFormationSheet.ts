@@ -7,6 +7,7 @@ import {
 import type { SelectableEmployee } from '@/features/employees/EmployeeSearch';
 import { ApiError, apiRequest, downloadApiCsv } from '@/services/api';
 import type { ApiPaginationMeta, FormationEvent } from '@/types/workforce';
+import type { RetirementFilterKey } from '@/utils/retirement';
 
 export interface FormationListItem {
   id: string;
@@ -22,6 +23,7 @@ export interface FormationListItem {
   employeeId: string | null;
   nip: string | null;
   employeeName: string | null;
+  employeeBirthDate: string | null;
   employeeUnit: string | null;
   functionalLevel: string | null;
   employeeStatus: string | null;
@@ -34,6 +36,7 @@ export interface FormationSummaryPayload {
   filledFormations: number;
   vacantFormations: number;
   zeroQuotaFormations: number;
+  archivedFormations?: number;
   vacantByLevel: Array<{ level: string; count: number }>;
   groupRecap: Array<{
     groupName: string;
@@ -120,6 +123,7 @@ export function useFormationSheet(
   const [occupancyFilter, setOccupancyFilterState] = useState<'all' | 'filled' | 'vacant' | 'zero'>(
     'all',
   );
+  const [retirementFilter, setRetirementFilterState] = useState<RetirementFilterKey>('all');
   const [includeArchived, setIncludeArchived] = useState(false);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSizeState] = useState(10);
@@ -141,6 +145,7 @@ export function useFormationSheet(
     filledFormations: 0,
     vacantFormations: 0,
     zeroQuotaFormations: 0,
+    archivedFormations: 0,
     vacantByLevel: [],
     groupRecap: [],
   });
@@ -163,6 +168,7 @@ export function useFormationSheet(
   const [periodLabel, setPeriodLabel] = useState('');
   const [skNumber, setSkNumber] = useState('');
   const [actionNote, setActionNote] = useState('');
+  const [keepExistingAssignments, setKeepExistingAssignments] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   const [adding, setAdding] = useState(false);
@@ -203,6 +209,7 @@ export function useFormationSheet(
     if (levelFilter !== 'all') params.set('level', levelFilter);
     if (unitFilter !== 'all') params.set('unit', unitFilter);
     if (occupancyFilter !== 'all') params.set('occupancy', occupancyFilter);
+    if (retirementFilter !== 'all') params.set('retirement', retirementFilter);
     if (includeArchived) params.set('includeArchived', 'true');
 
     apiRequest<FormationsApiResponse>(`/api/formations?${params.toString()}`, {
@@ -232,7 +239,7 @@ export function useFormationSheet(
       });
 
     return () => controller.abort();
-  }, [page, pageSize, search, group, levelFilter, unitFilter, occupancyFilter, includeArchived, reloadTick]);
+  }, [page, pageSize, search, group, levelFilter, unitFilter, occupancyFilter, retirementFilter, includeArchived, reloadTick]);
 
   const setSearch = (val: string) => {
     setSearchState(val);
@@ -254,6 +261,10 @@ export function useFormationSheet(
     setOccupancyFilterState(val);
     setPage(1);
   };
+  const setRetirementFilter = (val: RetirementFilterKey) => {
+    setRetirementFilterState(val);
+    setPage(1);
+  };
 
   const resetFilters = () => {
     setSearchState('');
@@ -261,6 +272,7 @@ export function useFormationSheet(
     setLevelFilterState('all');
     setUnitFilterState('all');
     setOccupancyFilterState('all');
+    setRetirementFilterState('all');
     setIncludeArchived(false);
     setPage(1);
   };
@@ -271,6 +283,7 @@ export function useFormationSheet(
     levelFilter !== 'all' ||
     unitFilter !== 'all' ||
     occupancyFilter !== 'all' ||
+    retirementFilter !== 'all' ||
     includeArchived;
 
   const openDetail = useCallback(async (row: FormationListItem) => {
@@ -281,6 +294,7 @@ export function useFormationSheet(
     setPeriodLabel('');
     setSkNumber('');
     setActionNote('');
+    setKeepExistingAssignments(false);
     setDetailLoading(true);
     try {
       const res = await apiRequest<{
@@ -324,16 +338,25 @@ export function useFormationSheet(
     if (!selected || !selectedCandidate || submitting) return;
     setSubmitting(true);
     try {
-      await apiRequest(`/api/formations/${encodeURIComponent(selected.id)}/assign`, {
+      const res = await apiRequest<{
+        ok: boolean;
+        formationCode: string;
+        movedFromCodes?: string[];
+      }>(`/api/formations/${encodeURIComponent(selected.id)}/assign`, {
         method: 'POST',
         body: {
           employeeId: selectedCandidate.id,
           periodLabel: periodLabel.trim() || null,
           skNumber: skNumber.trim() || null,
           note: actionNote.trim() || null,
+          keepExistingAssignments,
         },
       });
-      notify(`Penempatan ${selectedCandidate.name} pada formasi ${selected.code} berhasil disimpan.`);
+      const movedNote =
+        res.movedFromCodes && res.movedFromCodes.length > 0
+          ? ` (posisi lama ${res.movedFromCodes.join(', ')} otomatis dikosongkan & tercatat di riwayat)`
+          : '';
+      notify(`Penempatan ${selectedCandidate.name} pada formasi ${selected.code} berhasil disimpan${movedNote}.`);
       setActionMode(null);
       await openDetail(selected);
       triggerReload();
@@ -424,6 +447,7 @@ export function useFormationSheet(
       if (levelFilter !== 'all') params.set('level', levelFilter);
       if (group !== 'all') params.set('group', group);
       if (occupancyFilter !== 'all') params.set('occupancy', occupancyFilter);
+      if (retirementFilter !== 'all') params.set('retirement', retirementFilter);
       await downloadApiCsv(`/api/exports/formations?${params.toString()}`, 'pengawakan-sotk-0337.xlsx');
       notify('Data formasi SOTK (.xlsx) berhasil diekspor.');
     } catch (err) {
@@ -444,6 +468,8 @@ export function useFormationSheet(
     setUnitFilter,
     occupancyFilter,
     setOccupancyFilter,
+    retirementFilter,
+    setRetirementFilter,
     includeArchived,
     setIncludeArchived,
     page,
@@ -477,6 +503,8 @@ export function useFormationSheet(
     setSkNumber,
     actionNote,
     setActionNote,
+    keepExistingAssignments,
+    setKeepExistingAssignments,
     submitting,
     openDetail,
     submitAssign,

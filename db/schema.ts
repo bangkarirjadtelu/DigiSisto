@@ -115,6 +115,7 @@ export const employees = pgTable(
     id: uuid('id').defaultRandom().primaryKey(),
     nip: varchar('nip', { length: 64 }).notNull().unique(),
     name: varchar('name', { length: 200 }).notNull(),
+    birthDate: date('birth_date'),
     unitId: integer('unit_id')
       .notNull()
       .references(() => organizationalUnits.id, { onDelete: 'restrict' }),
