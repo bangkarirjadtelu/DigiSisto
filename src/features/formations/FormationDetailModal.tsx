@@ -3,6 +3,7 @@ import { ConfirmationDialog } from '@/components/shared/ConfirmationDialog';
 import { RemainingRetirementCell } from '@/components/shared/RetirementCells';
 import { StatusBadge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
+import { FormField } from '@/components/ui/FormField';
 import { Input } from '@/components/ui/Input';
 import { LoadingState } from '@/components/ui/LoadingState';
 import { Modal } from '@/components/ui/Modal';
@@ -159,7 +160,11 @@ export function FormationDetailModal({
                         )}
                       </div>
                       <span className="text-text-secondary">
-                        {entry.periodLabel || formatHistoryDate(entry.createdAt)}
+                        {entry.periodLabel
+                          ? /^\d{4}-\d{2}-\d{2}$/.test(entry.periodLabel)
+                            ? formatHistoryDate(entry.periodLabel)
+                            : entry.periodLabel
+                          : formatHistoryDate(entry.createdAt)}
                       </span>
                     </div>
                     {entry.previousEmployeeName && (
@@ -275,18 +280,24 @@ export function FormationDetailModal({
                 </div>
               )}
               <div className="grid gap-3 sm:grid-cols-2">
-                <Input
-                  disabled={submitting}
-                  value={skNumber}
-                  onChange={(e) => setSkNumber(e.target.value)}
-                  placeholder="Nomor SK (opsional)"
-                />
-                <Input
-                  disabled={submitting}
-                  value={periodLabel}
-                  onChange={(e) => setPeriodLabel(e.target.value)}
-                  placeholder="Periode / TMT (mis. Jan 2026)"
-                />
+                <FormField label="Nomor SK (Opsional)" htmlFor="formation-sk">
+                  <Input
+                    id="formation-sk"
+                    disabled={submitting}
+                    value={skNumber}
+                    onChange={(e) => setSkNumber(e.target.value)}
+                    placeholder="Contoh: SK.042/SDM/I/2026"
+                  />
+                </FormField>
+                <FormField label="Tanggal Mulai Tugas / TMT (Opsional)" htmlFor="formation-tmt">
+                  <Input
+                    id="formation-tmt"
+                    type="date"
+                    disabled={submitting}
+                    value={periodLabel}
+                    onChange={(e) => setPeriodLabel(e.target.value)}
+                  />
+                </FormField>
               </div>
               <Input
                 disabled={submitting}

@@ -640,6 +640,25 @@
     opacity: 0.6;
   }
 
+  .ds-input[type='date'],
+  .ui-input[type='date'] {
+    color-scheme: light;
+    cursor: pointer;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .ds-input[type='date']::-webkit-calendar-picker-indicator,
+  .ui-input[type='date']::-webkit-calendar-picker-indicator {
+    cursor: pointer;
+    opacity: 0.72;
+    transition: opacity 150ms ease;
+  }
+
+  .ds-input[type='date']::-webkit-calendar-picker-indicator:hover,
+  .ui-input[type='date']::-webkit-calendar-picker-indicator:hover {
+    opacity: 1;
+  }
+
   .ds-select-wrap {
     position: relative;
     display: inline-flex;

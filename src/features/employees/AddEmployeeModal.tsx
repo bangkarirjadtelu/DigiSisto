@@ -178,6 +178,7 @@ export function AddEmployeeModal() {
             <Input
               id="emp-birth-date"
               type="date"
+              max={new Date().toISOString().slice(0, 10)}
               disabled={submitting}
               value={birthDate}
               onChange={(e) => setBirthDate(e.target.value)}

@@ -714,6 +714,7 @@ export async function handleFormationsRoute(
       }
 
       const isReplace = Boolean(prevHolder?.employeeId && prevHolder.employeeId !== employee.id);
+      const cleanPeriod = payload.periodLabel?.trim() || null;
       await tx.insert(schema.positionHistory).values({
         formationId: formation.id,
         employeeId: employee.id,
@@ -721,7 +722,8 @@ export async function handleFormationsRoute(
         employeeName: employee.name,
         action: isReplace ? 'REPLACE' : 'ASSIGN',
         previousEmployeeName: prevHolder?.prevName || null,
-        periodLabel: payload.periodLabel?.trim() || null,
+        periodLabel: cleanPeriod,
+        effectiveFrom: cleanPeriod && /^\d{4}-\d{2}-\d{2}$/.test(cleanPeriod) ? cleanPeriod : null,
         note: payload.note?.trim() || null,
         actorUserId: session.user.id,
       });

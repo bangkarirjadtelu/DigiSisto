@@ -49,7 +49,9 @@ function EmployeeDetailModalContent({
   const [submitting, setSubmitting] = useState(false);
 
   const [name, setName] = useState(employee.name);
-  const [birthDate, setBirthDate] = useState(employee.birthDate || '');
+  const [birthDate, setBirthDate] = useState(
+    employee.birthDate ? employee.birthDate.slice(0, 10) : '',
+  );
   const [unitCode, setUnitCode] = useState(employee.unit);
   const [structuralPosition, setStructuralPosition] = useState(employee.job);
   const [functionalLevel, setFunctionalLevel] = useState(
@@ -70,7 +72,7 @@ function EmployeeDetailModalContent({
         if (!active) return;
         setDetailData(res);
         setName(res.employee.name);
-        setBirthDate(res.employee.birthDate || '');
+        setBirthDate(res.employee.birthDate ? res.employee.birthDate.slice(0, 10) : '');
         setUnitCode(res.employee.unit);
         setStructuralPosition(res.employee.job);
         setFunctionalLevel(
@@ -229,6 +231,7 @@ function EmployeeDetailModalContent({
               <Input
                 id="edit-emp-birth-date"
                 type="date"
+                max={new Date().toISOString().slice(0, 10)}
                 disabled={submitting}
                 value={birthDate}
                 onChange={(e) => setBirthDate(e.target.value)}
