@@ -40,6 +40,8 @@ export interface EmployeeHistoryEntry {
   id: number;
   changeType: string;
   description: string;
+  oldValue?: Record<string, unknown> | null;
+  newValue?: Record<string, unknown> | null;
   actorEmail: string | null;
   createdAt: string;
 }

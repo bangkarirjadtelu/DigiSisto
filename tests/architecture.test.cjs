@@ -46,6 +46,7 @@ const {
 } = require('../src/utils/retirement.ts');
 const { resolveAutoColumnMapping } = require('../src/utils/importMapping.ts');
 const { normalizeGenderCode, formatGenderLabel } = require('../src/utils/gender.ts');
+const { formatHistoryItem } = require('../src/utils/historyLabels.ts');
 const { escapeCsvCell, serializeCsv } = require('../src/utils/csv.ts');
 const { routeConfig } = require('../src/routes/config.tsx');
 const { AuthContext } = require('../src/context/AuthContext.tsx');
@@ -457,4 +458,53 @@ test('gender normalization converts Excel values to L/P codes and auto-maps JENI
 
   const mapped = resolveAutoColumnMapping(['NIP', 'NAMA LENGKAP', 'JENIS KELAMIN']);
   assert.equal(mapped.gender, 'JENIS KELAMIN');
+});
+
+test('formatHistoryItem clarifies field labels for legacy and structured import descriptions', () => {
+  const genderLegacy = formatHistoryItem({
+    description: 'Diperbarui melalui impor Rekap Pegawai UNIVERSITAS TELKOM 151226.xlsx: — → Laki-laki.',
+  });
+  assert.equal(genderLegacy.source, 'Impor Excel · Rekap Pegawai UNIVERSITAS TELKOM 151226.xlsx');
+  assert.deepEqual(genderLegacy.changes, [
+    { field: 'Jenis Kelamin', before: '—', after: 'Laki-laki' },
+  ]);
+
+  const dobLegacy = formatHistoryItem({
+    description: 'Diperbarui melalui impor Rekap Pegawai UNIVERSITAS TELKOM 151226.xlsx: — → 10 Mei 1993.',
+  });
+  assert.deepEqual(dobLegacy.changes, [
+    { field: 'Tanggal Lahir', before: '—', after: '10 Mei 1993' },
+  ]);
+
+  const locationLegacy = formatHistoryItem({
+    description:
+      'Diperbarui melalui impor dbase pegawai per 17nov26.xlsx: URUSAN PENGEMBANGAN PASCASARJANA → PROGRAM STUDI S1 ILMU KOMUNIKASI (FKS).',
+    oldValue: { workLocation: 'URUSAN PENGEMBANGAN PASCASARJANA' },
+    newValue: { workLocation: 'PROGRAM STUDI S1 ILMU KOMUNIKASI (FKS)' },
+  });
+  assert.deepEqual(locationLegacy.changes, [
+    {
+      field: 'Lokasi Kerja',
+      before: 'URUSAN PENGEMBANGAN PASCASARJANA',
+      after: 'PROGRAM STUDI S1 ILMU KOMUNIKASI (FKS)',
+    },
+  ]);
+
+  const structuredImport = formatHistoryItem({
+    description:
+      'Diperbarui melalui impor Rekap.xlsx: Jenis kelamin: — → Perempuan; Fungsional: AA 3 → L 2.',
+  });
+  assert.deepEqual(structuredImport.changes, [
+    { field: 'Jenis Kelamin', before: '—', after: 'Perempuan' },
+    { field: 'Fungsional', before: 'AA 3', after: 'L 2' },
+  ]);
+
+  const manualEdit = formatHistoryItem({
+    description: 'Pembaruan data A. HASAN: lokasi (URUSAN A (LAMA) → PRODI B (FKS)), jenis kelamin (- → L).',
+  });
+  assert.equal(manualEdit.source, 'Edit manual');
+  assert.deepEqual(manualEdit.changes, [
+    { field: 'Lokasi', before: 'URUSAN A (LAMA)', after: 'PRODI B (FKS)' },
+    { field: 'Jenis Kelamin', before: '-', after: 'L' },
+  ]);
 });

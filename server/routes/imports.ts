@@ -849,6 +849,16 @@ export async function handleImportsRoute(
 
           const prevSummary = String(data.previousSummary || '');
           const nextSummary = String(data.newSummary || '');
+          const fieldLabels = Array.isArray(data.changes)
+            ? data.changes.map((c) => String(c || '').trim()).filter(Boolean)
+            : [];
+          const prevItems = prevSummary.split(/\s*\|\s*/);
+          const nextItems = nextSummary.split(/\s*\|\s*/);
+          const detailedChanges =
+            fieldLabels.length > 0 && fieldLabels.length === prevItems.length && fieldLabels.length === nextItems.length
+              ? fieldLabels.map((label, idx) => `${label}: ${prevItems[idx] || '—'} → ${nextItems[idx] || '—'}`).join('; ')
+              : `${prevSummary} → ${nextSummary}`;
+
           const changeType =
             statusType === 'POSITION_CHANGED'
               ? normCompare(emp.unitCode) !== normCompare(unitCode)
@@ -864,16 +874,22 @@ export async function handleImportsRoute(
             oldValue: {
               structuralPosition: emp.structuralPosition,
               unitCode: emp.unitCode,
+              functionalLevel: emp.functionalLevel,
               workLocation: emp.workLocation,
               statusName: emp.statusName,
+              gender: emp.gender,
+              birthDate: emp.birthDate,
             },
             newValue: {
               structuralPosition: nextStructuralPosition,
               unitCode,
+              functionalLevel: String(data.functionalLevel || '').trim(),
               workLocation: nextWorkLocation,
               statusName,
+              gender: nextGender,
+              birthDate: nextBirthDate,
             },
-            description: `Diperbarui melalui impor ${batch.filename}: ${prevSummary} → ${nextSummary}.`,
+            description: `Diperbarui melalui impor ${batch.filename}: ${detailedChanges}.`,
             actorUserId: session.user.id,
             actorEmail: session.user.email,
           });

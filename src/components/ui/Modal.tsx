@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { Icon } from '@/components/ui/Icon';
 import { IconButton } from '@/components/ui/IconButton';
 
 const FOCUSABLE_SELECTOR =
@@ -6,12 +7,14 @@ const FOCUSABLE_SELECTOR =
 
 export function Modal({
   title,
+  headerIcon,
   children,
   onClose,
   wide = false,
   className = '',
 }: {
   title: string;
+  headerIcon?: string;
   children: ReactNode;
   onClose: () => void;
   wide?: boolean;
@@ -70,10 +73,27 @@ export function Modal({
         className={`ds-modal-panel ${wide ? 'max-w-6xl' : 'max-w-2xl'} ${className}`.trim()}
       >
         <div className="ds-modal-header">
-          <h2 id={titleId} className="text-base font-semibold">
-            {title}
-          </h2>
-          <IconButton icon="close" size="sm" label="Tutup dialog" onClick={onClose} />
+          <div className="flex min-w-0 items-center gap-3">
+            {headerIcon && (
+              <>
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary text-on-primary shadow-xs">
+                  <Icon name={headerIcon} className="h-4! w-4!" />
+                </span>
+                <span className="h-5 w-px shrink-0 bg-border" aria-hidden="true" />
+              </>
+            )}
+            <h2 id={titleId} className="truncate text-base font-semibold text-text-primary">
+              {title}
+            </h2>
+          </div>
+          <IconButton
+            icon="close"
+            size="sm"
+            variant="outline"
+            label="Tutup dialog"
+            onClick={onClose}
+            className="shrink-0"
+          />
         </div>
         {children}
       </div>

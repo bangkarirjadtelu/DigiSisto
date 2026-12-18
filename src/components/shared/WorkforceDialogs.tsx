@@ -4,6 +4,7 @@ import { RemainingRetirementCell } from '@/components/shared/RetirementCells';
 import { StatusBadge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { FormField } from '@/components/ui/FormField';
+import { Icon } from '@/components/ui/Icon';
 import { Input } from '@/components/ui/Input';
 import { LoadingState } from '@/components/ui/LoadingState';
 import { Modal } from '@/components/ui/Modal';
@@ -17,6 +18,7 @@ import { PositionGroupDetails } from '@/features/formations/PositionGroupDetails
 import type { Employee } from '@/types/workforce';
 import {
   formatCompactTimestamp,
+  formatHistoryItem,
   getHistoryEventMeta,
 } from '@/utils/historyLabels';
 import { formatGenderLabel, type GenderCode } from '@/utils/gender';
@@ -31,6 +33,30 @@ const STATUS_OPTIONS = [
   'TPA PEGAWAI KONTRAK',
   'OUTSOURCE',
 ];
+
+function DetailField({
+  icon,
+  label,
+  children,
+}: {
+  icon: string;
+  label: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="flex items-start gap-2.5 min-w-0">
+      <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-border bg-surface-warm text-primary">
+        <Icon name={icon} className="h-3.5! w-3.5!" />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="text-[11px] leading-tight text-text-secondary">{label}</p>
+        <div className="mt-0.5 text-xs font-semibold leading-snug text-text-primary break-words">
+          {children}
+        </div>
+      </div>
+    </div>
+  );
+}
 
 function EmployeeDetailModalContent({
   employee,
@@ -149,17 +175,37 @@ function EmployeeDetailModalContent({
   };
 
   return (
-    <Modal title="Detail & Riwayat Pegawai" onClose={() => !submitting && onClose()}>
-      <div className="rounded-xl bg-surface-tint p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <p className="mb-1 text-xs font-medium text-primary">IDENTITAS PEGAWAI</p>
-            <h3 className="text-sm font-semibold">{activeEmployee.name}</h3>
-            <p className="mt-1 text-sm text-text-muted">{activeEmployee.nip}</p>
+    <Modal
+      title="Detail & Riwayat Pegawai"
+      headerIcon="user"
+      onClose={() => !submitting && onClose()}
+    >
+      <div className="rounded-xl border border-info-border bg-surface-tint px-4 py-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 items-stretch gap-3">
+            <span className="w-1 shrink-0 rounded-full bg-primary" aria-hidden="true" />
+            <div className="min-w-0">
+              <p className="text-[10px] font-semibold tracking-wider text-primary uppercase">
+                IDENTITAS PEGAWAI
+              </p>
+              <h3 className="mt-0.5 truncate text-base font-bold text-text-primary">
+                {activeEmployee.name}
+              </h3>
+              <p className="mt-0.5 text-xs font-medium tabular-nums text-text-muted">
+                {activeEmployee.nip}
+              </p>
+            </div>
           </div>
-          <StatusBadge tone={activeEmployee.isActive === false ? 'red' : 'green'}>
-            {activeEmployee.status}
-          </StatusBadge>
+          <div className="flex items-center gap-3">
+            <span className="hidden h-9 w-px bg-border sm:block" aria-hidden="true" />
+            <StatusBadge
+              tone={activeEmployee.isActive === false ? 'red' : 'green'}
+              className="gap-1.5 px-2.5 py-1"
+            >
+              <Icon name="checkCircle" className="h-3.5! w-3.5!" />
+              {activeEmployee.status}
+            </StatusBadge>
+          </div>
         </div>
       </div>
 
@@ -271,31 +317,48 @@ function EmployeeDetailModalContent({
         </form>
       ) : (
         <>
-          <div className="mt-5 grid grid-cols-2 gap-4">
-            {[
-              ['Jabatan struktural', activeEmployee.job],
-              ['Unit kerja', activeEmployee.unit],
-              ['Fungsional', activeEmployee.functional || '—'],
-              ['Lokasi kerja', activeEmployee.location],
-              ['Jenis kelamin', formatGenderLabel(activeEmployee.gender)],
-              ['Tanggal lahir', formatBirthDateId(activeEmployee.birthDate)],
-              ['Usia', retirementSummary.ageLabel],
-            ].map(([k, v]) => (
-              <div key={k}>
-                <p className="mb-0.5 text-xs text-text-secondary">{k}</p>
-                <p className="text-sm font-medium">{v}</p>
-              </div>
-            ))}
-            <div className="col-span-2">
-              <p className="mb-1 text-xs text-text-secondary">Sisa masa purna</p>
-              <div className="flex flex-wrap items-center gap-2 text-sm font-medium">
-                <RemainingRetirementCell summary={retirementSummary} />
-                {retirementSummary.detailLabel !== '—' && (
-                  <span className="text-xs font-normal text-text-secondary">
-                    ({retirementSummary.detailLabel})
-                  </span>
-                )}
-              </div>
+          <div className="mt-3 divide-y divide-row-border">
+            <div className="grid grid-cols-1 gap-3 py-2.5 sm:grid-cols-2">
+              <DetailField icon="brief" label="Jabatan struktural">
+                {activeEmployee.job}
+              </DetailField>
+              <DetailField icon="layers" label="Unit kerja">
+                {activeEmployee.unit}
+              </DetailField>
+            </div>
+            <div className="grid grid-cols-1 gap-3 py-2.5 sm:grid-cols-2">
+              <DetailField icon="award" label="Fungsional">
+                {activeEmployee.functional || '—'}
+              </DetailField>
+              <DetailField icon="mapPin" label="Lokasi kerja">
+                {activeEmployee.location}
+              </DetailField>
+            </div>
+            <div className="grid grid-cols-1 gap-3 py-2.5 sm:grid-cols-2">
+              <DetailField
+                icon={activeEmployee.gender === 'P' ? 'female' : 'male'}
+                label="Jenis kelamin"
+              >
+                {formatGenderLabel(activeEmployee.gender)}
+              </DetailField>
+              <DetailField icon="calendar" label="Tanggal lahir">
+                {formatBirthDateId(activeEmployee.birthDate)}
+              </DetailField>
+            </div>
+            <div className="grid grid-cols-1 gap-3 py-2.5 sm:grid-cols-2">
+              <DetailField icon="user" label="Usia">
+                <span className="tabular-nums">{retirementSummary.ageLabel}</span>
+              </DetailField>
+              <DetailField icon="calendar" label="Sisa masa purna">
+                <div className="flex flex-wrap items-center gap-2">
+                  <RemainingRetirementCell summary={retirementSummary} />
+                  {retirementSummary.detailLabel !== '—' && (
+                    <span className="text-xs font-normal text-text-secondary">
+                      ({retirementSummary.detailLabel})
+                    </span>
+                  )}
+                </div>
+              </DetailField>
             </div>
           </div>
 
@@ -310,38 +373,45 @@ function EmployeeDetailModalContent({
             />
           )}
 
-          <div className="mt-5 flex flex-wrap gap-2 border-t border-border pt-4">
-            {can('employees:write') && employeeId && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setIsEditing(true)}
-              >
-                Edit Data Pegawai
-              </Button>
-            )}
-            {can('employees:delete') &&
-              employeeId &&
-              activeEmployee.isActive !== false &&
-              !confirmDeactivate && (
+          {(can('employees:write') || can('employees:delete')) && employeeId && (
+            <div className="mt-3 flex flex-wrap items-center gap-2.5 border-t border-border pt-3.5">
+              {can('employees:write') && (
                 <Button
-                  variant="ghost"
+                  variant="primary"
                   size="sm"
-                  className="text-danger"
-                  onClick={() => setConfirmDeactivate(true)}
+                  onClick={() => setIsEditing(true)}
                 >
-                  Nonaktifkan Pegawai
+                  <Icon name="edit" className="h-3.5! w-3.5!" />
+                  Edit Data Pegawai
                 </Button>
               )}
-          </div>
+              {can('employees:delete') &&
+                activeEmployee.isActive !== false &&
+                !confirmDeactivate && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setConfirmDeactivate(true)}
+                  >
+                    <Icon name="power" className="h-3.5! w-3.5! text-text-secondary" />
+                    Nonaktifkan Pegawai
+                  </Button>
+                )}
+            </div>
+          )}
         </>
       )}
 
-      <div className="mt-6 border-t border-border pt-4">
+      <div className="mt-4 border-t border-border pt-3.5">
         <div className="flex items-center justify-between gap-2">
-          <h3 className="text-sm font-semibold">Riwayat Perubahan Pegawai</h3>
+          <div className="flex items-center gap-2">
+            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-surface-tint text-primary">
+              <Icon name="history" className="h-4! w-4!" />
+            </span>
+            <h3 className="text-sm font-semibold text-text-primary">Riwayat Perubahan Pegawai</h3>
+          </div>
           {detailData && detailData.history.length > 0 && (
-            <span className="text-xs text-text-secondary">
+            <span className="text-xs font-medium tabular-nums text-text-secondary">
               {detailData.history.length} catatan
             </span>
           )}
@@ -349,19 +419,55 @@ function EmployeeDetailModalContent({
         {loading ? (
           <LoadingState label="Memuat riwayat..." />
         ) : detailData && detailData.history.length > 0 ? (
-          <ol className="mt-3 max-h-56 space-y-3 overflow-y-auto border-l border-border pl-4 pr-1">
+          <ol className="ml-2.5 mt-3 space-y-2.5 border-l border-timeline-border">
             {detailData.history.map((item) => {
               const meta = getHistoryEventMeta(item.changeType);
+              const formatted = formatHistoryItem(item);
               return (
-                <li key={item.id} className="relative text-xs">
-                  <span className="absolute -left-[21px] top-1.5 h-2.5 w-2.5 rounded-full border-2 border-surface bg-primary" />
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <StatusBadge tone={meta.tone}>{meta.label}</StatusBadge>
-                    <span className="text-[11px] tabular-nums text-text-secondary">
-                      {formatCompactTimestamp(item.createdAt)}
-                    </span>
+                <li key={item.id} className="relative pl-4 text-xs">
+                  <span
+                    className="absolute -left-[4.5px] top-3 h-2 w-2 rounded-full bg-primary ring-2 ring-surface"
+                    aria-hidden="true"
+                  />
+                  <div className="rounded-lg border border-row-border bg-surface-warm/45 px-3 py-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <StatusBadge tone={meta.tone}>{meta.label}</StatusBadge>
+                      <span className="text-[11px] tabular-nums text-text-secondary">
+                        {formatCompactTimestamp(item.createdAt)}
+                      </span>
+                    </div>
+                    <div className="mt-2 space-y-1">
+                      {formatted.changes.map((chg, idx) =>
+                        chg.field ? (
+                          <div
+                            key={`${item.id}-chg-${idx}`}
+                            className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 leading-5 text-text-primary"
+                          >
+                            <span className="font-semibold text-text-primary">
+                              {chg.field}:
+                            </span>
+                            <span className="text-text-secondary">{chg.before}</span>
+                            <span className="text-text-muted" aria-hidden="true">
+                              →
+                            </span>
+                            <span className="font-medium text-text-primary">{chg.after}</span>
+                          </div>
+                        ) : (
+                          <p
+                            key={`${item.id}-txt-${idx}`}
+                            className="leading-5 text-text-primary"
+                          >
+                            {chg.text}
+                          </p>
+                        ),
+                      )}
+                    </div>
+                    {formatted.source && (
+                      <p className="mt-1.5 text-[11px] text-text-secondary">
+                        Sumber: {formatted.source}
+                      </p>
+                    )}
                   </div>
-                  <p className="mt-1.5 leading-5 text-text-primary">{item.description}</p>
                 </li>
               );
             })}

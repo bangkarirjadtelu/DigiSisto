@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
-import { Icon } from '@/components/ui/Icon';
 import { LoadingState } from '@/components/ui/LoadingState';
 import { SearchInput } from '@/components/ui/SearchInput';
 import { apiRequest } from '@/services/api';
@@ -132,17 +131,28 @@ export function EmployeeSearch({
                   isSelected ? 'bg-primary-soft text-primary' : 'hover:bg-surface-hover'
                 }`}
               >
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium text-text-primary">
-                    {e.name}
+                <span className="flex min-w-0 flex-1 items-center gap-2.5">
+                  <span
+                    className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
+                      isSelected
+                        ? 'border-primary bg-primary text-on-primary'
+                        : 'border-input-border bg-surface'
+                    }`}
+                    aria-hidden="true"
+                  >
+                    {isSelected && <span className="h-1.5 w-1.5 rounded-full bg-surface" />}
                   </span>
-                  <span className="mt-0.5 block text-xs tabular-nums text-text-secondary">
-                    {e.nip}
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-semibold text-text-primary">
+                      {e.name}
+                    </span>
+                    <span className="mt-0.5 block text-xs tabular-nums text-text-secondary">
+                      {e.nip}
+                    </span>
                   </span>
                 </span>
                 <span className="flex shrink-0 items-center gap-2">
                   <Badge tone="gray">{e.unitCode}</Badge>
-                  {isSelected && <Icon name="check" className="h-4! w-4! text-primary" />}
                 </span>
               </Button>
             );
