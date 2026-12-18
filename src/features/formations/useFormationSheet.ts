@@ -89,6 +89,7 @@ interface FormationOptionsResponse {
   units: string[];
   groups: string[];
   levels: string[];
+  statuses?: string[];
 }
 
 export function useFormationSheet(
@@ -123,6 +124,7 @@ export function useFormationSheet(
   const [occupancyFilter, setOccupancyFilterState] = useState<'all' | 'filled' | 'vacant' | 'zero'>(
     'all',
   );
+  const [statusFilter, setStatusFilterState] = useState('all');
   const [retirementFilter, setRetirementFilterState] = useState<RetirementFilterKey>('all');
   const [includeArchived, setIncludeArchived] = useState(false);
   const [page, setPage] = useState(1);
@@ -150,10 +152,16 @@ export function useFormationSheet(
     groupRecap: [],
   });
   const [events, setEvents] = useState<FormationEvent[]>([]);
-  const [options, setOptions] = useState<{ units: string[]; groups: string[]; levels: string[] }>({
+  const [options, setOptions] = useState<{
+    units: string[];
+    groups: string[];
+    levels: string[];
+    statuses: string[];
+  }>({
     units: [],
     groups: [],
     levels: ['I', 'II', 'III', 'IV', 'V – VI'],
+    statuses: [],
   });
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState('');
@@ -188,7 +196,12 @@ export function useFormationSheet(
     const controller = new AbortController();
     apiRequest<FormationOptionsResponse>('/api/formations/options', { signal: controller.signal })
       .then((res) => {
-        setOptions({ units: res.units, groups: res.groups, levels: res.levels });
+        setOptions({
+          units: res.units,
+          groups: res.groups,
+          levels: res.levels,
+          statuses: res.statuses || [],
+        });
       })
       .catch(() => {
         // Fallback default
@@ -209,6 +222,7 @@ export function useFormationSheet(
     if (levelFilter !== 'all') params.set('level', levelFilter);
     if (unitFilter !== 'all') params.set('unit', unitFilter);
     if (occupancyFilter !== 'all') params.set('occupancy', occupancyFilter);
+    if (statusFilter !== 'all') params.set('status', statusFilter);
     if (retirementFilter !== 'all') params.set('retirement', retirementFilter);
     if (includeArchived) params.set('includeArchived', 'true');
 
@@ -239,7 +253,19 @@ export function useFormationSheet(
       });
 
     return () => controller.abort();
-  }, [page, pageSize, search, group, levelFilter, unitFilter, occupancyFilter, retirementFilter, includeArchived, reloadTick]);
+  }, [
+    page,
+    pageSize,
+    search,
+    group,
+    levelFilter,
+    unitFilter,
+    occupancyFilter,
+    statusFilter,
+    retirementFilter,
+    includeArchived,
+    reloadTick,
+  ]);
 
   const setSearch = (val: string) => {
     setSearchState(val);
@@ -261,6 +287,10 @@ export function useFormationSheet(
     setOccupancyFilterState(val);
     setPage(1);
   };
+  const setStatusFilter = (val: string) => {
+    setStatusFilterState(val);
+    setPage(1);
+  };
   const setRetirementFilter = (val: RetirementFilterKey) => {
     setRetirementFilterState(val);
     setPage(1);
@@ -272,6 +302,7 @@ export function useFormationSheet(
     setLevelFilterState('all');
     setUnitFilterState('all');
     setOccupancyFilterState('all');
+    setStatusFilterState('all');
     setRetirementFilterState('all');
     setIncludeArchived(false);
     setPage(1);
@@ -283,6 +314,7 @@ export function useFormationSheet(
     levelFilter !== 'all' ||
     unitFilter !== 'all' ||
     occupancyFilter !== 'all' ||
+    statusFilter !== 'all' ||
     retirementFilter !== 'all' ||
     includeArchived;
 
@@ -447,6 +479,7 @@ export function useFormationSheet(
       if (levelFilter !== 'all') params.set('level', levelFilter);
       if (group !== 'all') params.set('group', group);
       if (occupancyFilter !== 'all') params.set('occupancy', occupancyFilter);
+      if (statusFilter !== 'all') params.set('status', statusFilter);
       if (retirementFilter !== 'all') params.set('retirement', retirementFilter);
       await downloadApiCsv(`/api/exports/formations?${params.toString()}`, 'pengawakan-sotk-0337.xlsx');
       notify('Data formasi SOTK (.xlsx) berhasil diekspor.');
@@ -468,6 +501,8 @@ export function useFormationSheet(
     setUnitFilter,
     occupancyFilter,
     setOccupancyFilter,
+    statusFilter,
+    setStatusFilter,
     retirementFilter,
     setRetirementFilter,
     includeArchived,

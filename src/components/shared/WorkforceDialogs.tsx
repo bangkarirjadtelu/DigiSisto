@@ -19,6 +19,7 @@ import {
   formatCompactTimestamp,
   getHistoryEventMeta,
 } from '@/utils/historyLabels';
+import { formatGenderLabel, type GenderCode } from '@/utils/gender';
 import { calculateRetirementSummary, formatBirthDateId } from '@/utils/retirement';
 
 const STATUS_OPTIONS = [
@@ -49,6 +50,7 @@ function EmployeeDetailModalContent({
   const [submitting, setSubmitting] = useState(false);
 
   const [name, setName] = useState(employee.name);
+  const [gender, setGender] = useState<string>(employee.gender || '');
   const [birthDate, setBirthDate] = useState(
     employee.birthDate ? employee.birthDate.slice(0, 10) : '',
   );
@@ -72,6 +74,7 @@ function EmployeeDetailModalContent({
         if (!active) return;
         setDetailData(res);
         setName(res.employee.name);
+        setGender(res.employee.gender || '');
         setBirthDate(res.employee.birthDate ? res.employee.birthDate.slice(0, 10) : '');
         setUnitCode(res.employee.unit);
         setStructuralPosition(res.employee.job);
@@ -109,6 +112,7 @@ function EmployeeDetailModalContent({
     try {
       const res = await updateEmployee(employeeId, {
         name,
+        gender: (gender as GenderCode) || null,
         birthDate: birthDate || null,
         unitCode: scopedUnit || unitCode,
         structuralPosition,
@@ -237,6 +241,20 @@ function EmployeeDetailModalContent({
                 onChange={(e) => setBirthDate(e.target.value)}
               />
             </FormField>
+            <FormField label="Jenis Kelamin (L/P)" htmlFor="edit-emp-gender">
+              <Select
+                id="edit-emp-gender"
+                label="Jenis kelamin"
+                disabled={submitting}
+                value={gender}
+                onChange={setGender}
+                options={[
+                  { value: '', label: '— Belum diisi —' },
+                  { value: 'L', label: 'L · Laki-laki' },
+                  { value: 'P', label: 'P · Perempuan' },
+                ]}
+              />
+            </FormField>
           </div>
           <div className="flex justify-end gap-2 border-t border-border pt-3">
             <Button
@@ -259,6 +277,7 @@ function EmployeeDetailModalContent({
               ['Unit kerja', activeEmployee.unit],
               ['Fungsional', activeEmployee.functional || '—'],
               ['Lokasi kerja', activeEmployee.location],
+              ['Jenis kelamin', formatGenderLabel(activeEmployee.gender)],
               ['Tanggal lahir', formatBirthDateId(activeEmployee.birthDate)],
               ['Usia', retirementSummary.ageLabel],
             ].map(([k, v]) => (

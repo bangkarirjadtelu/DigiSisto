@@ -2,6 +2,7 @@ export type Employee = {
   id?: string;
   nip: string;
   name: string;
+  gender?: 'L' | 'P' | null;
   birthDate?: string | null;
   job: string;
   unit: string;

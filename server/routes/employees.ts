@@ -12,12 +12,30 @@ import {
 } from '../lib/auth.js';
 import { HttpError, getClientIp, readJsonBody, sendJson } from '../lib/http.js';
 import { ensureEmployeeStatus, ensureOrganizationalUnit } from '../lib/lookups.js';
+import { normalizeGenderCode } from '../../src/utils/gender.js';
 import {
   calculateRetirementSummary,
   matchesRetirementFilter,
   normalizeRetirementFilter,
   parseBirthDateToIso,
 } from '../../src/utils/retirement.js';
+
+const optionalGenderSchema = z
+  .union([z.string().trim(), z.null()])
+  .optional()
+  .transform((val, ctx) => {
+    if (val === undefined) return undefined;
+    if (val === null || val === '') return null;
+    const code = normalizeGenderCode(val);
+    if (!code) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Jenis kelamin tidak valid (gunakan L atau P).',
+      });
+      return z.NEVER;
+    }
+    return code;
+  });
 
 const optionalBirthDateSchema = z
   .union([z.string().trim(), z.null()])
@@ -40,6 +58,7 @@ const createEmployeeSchema = z
   .object({
     nip: z.string().trim().min(3, 'NIP minimal 3 karakter.').max(64),
     name: z.string().trim().min(2, 'Nama pegawai minimal 2 karakter.').max(200),
+    gender: optionalGenderSchema,
     birthDate: optionalBirthDateSchema,
     unitCode: z.string().trim().min(1, 'Unit kerja wajib dipilih.').max(64),
     structuralPosition: z.string().trim().max(200).default('Staf Administrasi'),
@@ -55,6 +74,7 @@ const createEmployeeSchema = z
 const updateEmployeeSchema = z
   .object({
     name: z.string().trim().min(2).max(200).optional(),
+    gender: optionalGenderSchema,
     birthDate: optionalBirthDateSchema,
     unitCode: z.string().trim().min(1).max(64).optional(),
     structuralPosition: z.string().trim().max(200).optional(),
@@ -158,6 +178,7 @@ export async function handleEmployeesRoute(
       id: schema.employees.id,
       nip: schema.employees.nip,
       name: schema.employees.name,
+      gender: schema.employees.gender,
       birthDate: schema.employees.birthDate,
       unitCode: schema.employees.unitCode,
       structuralPosition: schema.employees.structuralPosition,
@@ -253,6 +274,7 @@ export async function handleEmployeesRoute(
         .values({
           nip: payload.nip.trim(),
           name: payload.name.trim(),
+          gender: payload.gender ?? null,
           birthDate: payload.birthDate ?? null,
           unitId: unit.id,
           unitCode: unit.code,
@@ -404,6 +426,10 @@ export async function handleEmployeesRoute(
         updateValues.name = payload.name;
         changes.push(`nama (${current.name} → ${payload.name})`);
       }
+      if (payload.gender !== undefined && payload.gender !== (current.gender ?? null)) {
+        updateValues.gender = payload.gender;
+        changes.push(`jenis kelamin (${current.gender || '-'} → ${payload.gender || '-'})`);
+      }
       if (payload.birthDate !== undefined && payload.birthDate !== (current.birthDate ?? null)) {
         updateValues.birthDate = payload.birthDate;
         changes.push(`tanggal lahir (${current.birthDate || '-'} → ${payload.birthDate || '-'})`);
@@ -476,6 +502,7 @@ export async function handleEmployeesRoute(
           changeType,
           oldValue: {
             name: current.name,
+            gender: current.gender,
             birthDate: current.birthDate,
             unitCode: current.unitCode,
             structuralPosition: current.structuralPosition,
@@ -486,6 +513,7 @@ export async function handleEmployeesRoute(
           },
           newValue: {
             name: next.name,
+            gender: next.gender,
             birthDate: next.birthDate,
             unitCode: next.unitCode,
             structuralPosition: next.structuralPosition,

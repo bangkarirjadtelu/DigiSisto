@@ -115,6 +115,7 @@ export const employees = pgTable(
     id: uuid('id').defaultRandom().primaryKey(),
     nip: varchar('nip', { length: 64 }).notNull().unique(),
     name: varchar('name', { length: 200 }).notNull(),
+    gender: varchar('gender', { length: 16 }),
     birthDate: date('birth_date'),
     unitId: integer('unit_id')
       .notNull()

@@ -159,6 +159,14 @@ export function ImportPreview() {
         mengonfirmasi di bawah.
       </p>
 
+      {batch.previousBatchCode && (
+        <div className="ds-alert-info mb-3">
+          File identik pernah dikomit pada batch <strong>{batch.previousBatchCode}</strong>. Sistem
+          tetap memeriksa selisih kolom terbaru (seperti jenis kelamin L/P, tanggal lahir, atau
+          perubahan mapping) dan otomatis melewati baris yang tidak berubah.
+        </div>
+      )}
+
       {excelHeaders.length > 0 && (
         <div className="mb-4 rounded-xl border border-border bg-surface-warm/60">
           <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">

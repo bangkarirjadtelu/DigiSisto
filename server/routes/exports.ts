@@ -119,6 +119,7 @@ export async function handleExportsRoute(
         'No',
         'NIP',
         'Nama Lengkap',
+        'L/P',
         'Jabatan Struktural',
         'Unit Kerja',
         'Fungsional',
@@ -137,6 +138,7 @@ export async function handleExportsRoute(
           index + 1,
           r.nip,
           r.name,
+          r.gender || '—',
           r.structuralPosition,
           r.unitCode,
           r.functionalLevel || '—',
@@ -159,6 +161,7 @@ export async function handleExportsRoute(
     if (unitScope) conditions.push(eq(schema.formations.unitCode, unitScope));
     if (levelFilter && levelFilter !== 'all') conditions.push(eq(schema.formations.level, levelFilter));
     if (groupFilter && groupFilter !== 'all') conditions.push(eq(schema.formations.groupName, groupFilter));
+    if (statusFilter && statusFilter !== 'all') conditions.push(eq(schema.employees.statusName, statusFilter));
     if (occupancy === 'filled') conditions.push(isNotNull(schema.formationAssignments.employeeId));
     if (occupancy === 'vacant') {
       conditions.push(isNull(schema.formationAssignments.employeeId), gt(schema.formations.quota, 0));

@@ -113,30 +113,43 @@ export function FormationSheet({
               </p>
             </div>
             {sheet.view === 'all' && (
-              <label
-                className={`flex items-center gap-1.5 text-xs ${
-                  (sheet.summary.archivedFormations ?? 0) === 0 && !sheet.includeArchived
-                    ? 'cursor-not-allowed text-text-secondary opacity-70'
-                    : 'text-text-muted'
-                }`}
-                title={
-                  (sheet.summary.archivedFormations ?? 0) === 0
-                    ? 'Belum ada formasi dinamis yang diarsipkan'
-                    : 'Sertakan formasi yang diarsipkan dalam daftar'
-                }
-              >
-                <Input
-                  type="checkbox"
-                  disabled={(sheet.summary.archivedFormations ?? 0) === 0 && !sheet.includeArchived}
-                  checked={sheet.includeArchived}
-                  onChange={(e) => {
-                    sheet.setIncludeArchived(e.target.checked);
-                    sheet.setPage(1);
-                  }}
-                  className="min-h-0! h-3.5 w-3.5 p-0!"
-                />
-                Tampilkan arsip ({(sheet.summary.archivedFormations ?? 0).toLocaleString('id-ID')})
-              </label>
+              <div className="flex flex-wrap items-center gap-3">
+                {sheet.hasActiveFilters && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={sheet.resetFilters}
+                    className="min-h-7! px-2.5 text-xs"
+                  >
+                    <Icon name="refresh" className="h-3.5! w-3.5!" />
+                    Reset Filter
+                  </Button>
+                )}
+                <label
+                  className={`flex items-center gap-1.5 text-xs ${
+                    (sheet.summary.archivedFormations ?? 0) === 0 && !sheet.includeArchived
+                      ? 'cursor-not-allowed text-text-secondary opacity-70'
+                      : 'text-text-muted'
+                  }`}
+                  title={
+                    (sheet.summary.archivedFormations ?? 0) === 0
+                      ? 'Belum ada formasi dinamis yang diarsipkan'
+                      : 'Sertakan formasi yang diarsipkan dalam daftar'
+                  }
+                >
+                  <Input
+                    type="checkbox"
+                    disabled={(sheet.summary.archivedFormations ?? 0) === 0 && !sheet.includeArchived}
+                    checked={sheet.includeArchived}
+                    onChange={(e) => {
+                      sheet.setIncludeArchived(e.target.checked);
+                      sheet.setPage(1);
+                    }}
+                    className="min-h-0! h-3.5 w-3.5 p-0!"
+                  />
+                  Tampilkan arsip ({(sheet.summary.archivedFormations ?? 0).toLocaleString('id-ID')})
+                </label>
+              </div>
             )}
           </div>
 
@@ -232,7 +245,7 @@ export function FormationSheet({
                   value={sheet.search}
                   onChange={(e) => sheet.setSearch(e.target.value)}
                   placeholder="Cari nama, NIP, kelompok, atau lokasi..."
-                  wrapperClassName="w-full md:min-w-[180px]! md:flex-[1.3]!"
+                  wrapperClassName="w-full md:min-w-[165px]! md:flex-[1.2]!"
                 />
                 <Select
                   label="Kelompok posisi"
@@ -242,7 +255,7 @@ export function FormationSheet({
                     { value: 'all', label: 'Semua kelompok' },
                     ...sheet.options.groups.map((g) => ({ value: g, label: g })),
                   ]}
-                  className="w-full sm:w-[155px]"
+                  className="w-full sm:w-[145px]"
                   selectClassName="w-full truncate"
                 />
                 <Select
@@ -253,7 +266,7 @@ export function FormationSheet({
                     { value: 'all', label: 'Semua level' },
                     ...sheet.options.levels.map((l) => ({ value: l, label: `Level ${l}` })),
                   ]}
-                  className="w-full sm:w-[125px]"
+                  className="w-full sm:w-[115px]"
                   selectClassName="w-full"
                 />
                 <Select
@@ -269,7 +282,7 @@ export function FormationSheet({
                           ...sheet.options.units.map((u) => ({ value: u, label: u })),
                         ]
                   }
-                  className="w-full sm:w-[135px]"
+                  className="w-full sm:w-[125px]"
                   selectClassName="w-full truncate"
                 />
                 <Select
@@ -284,26 +297,28 @@ export function FormationSheet({
                     { value: 'vacant', label: 'Kosong' },
                     { value: 'zero', label: 'Formasi 0' },
                   ]}
-                  className="w-full sm:w-[140px]"
-                  selectClassName="w-full"
+                  className="w-full sm:w-[135px]"
+                  selectClassName="w-full truncate"
                 />
                 <Select
                   label="Masa purna"
                   value={sheet.retirementFilter}
                   onChange={(v) => sheet.setRetirementFilter(v as RetirementFilterKey)}
                   options={RETIREMENT_FILTER_OPTIONS}
-                  className="w-full sm:w-[155px]"
+                  className="w-full sm:w-[145px]"
                   selectClassName="w-full truncate"
                 />
-                <Button
-                  variant="outline"
-                  disabled={!sheet.hasActiveFilters}
-                  onClick={sheet.resetFilters}
-                  className="w-full shrink-0 sm:w-auto"
-                >
-                  <Icon name="refresh" className="h-3.5! w-3.5!" />
-                  Reset
-                </Button>
+                <Select
+                  label="Status kepegawaian"
+                  value={sheet.statusFilter}
+                  onChange={sheet.setStatusFilter}
+                  options={[
+                    { value: 'all', label: 'Semua Status Pegawai' },
+                    ...sheet.options.statuses.map((s) => ({ value: s, label: s })),
+                  ]}
+                  className="w-full sm:w-[165px]"
+                  selectClassName="w-full truncate"
+                />
               </div>
 
               {sheet.loadError && (

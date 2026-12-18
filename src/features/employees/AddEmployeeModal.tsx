@@ -8,6 +8,7 @@ import { units } from '@/constants/navigation';
 import { SOTK_LEVELS } from '@/constants/sotk';
 import { useAuth } from '@/context/AuthContext';
 import { useWorkforce } from '@/context/WorkforceContext';
+import type { GenderCode } from '@/utils/gender';
 
 const EMPLOYEE_STATUS_OPTIONS = [
   'TPA PEGAWAI TETAP',
@@ -28,6 +29,7 @@ export function AddEmployeeModal() {
 
   const [nip, setNip] = useState('');
   const [name, setName] = useState('');
+  const [gender, setGender] = useState<string>('');
   const [birthDate, setBirthDate] = useState('');
   const [job, setJob] = useState('');
   const [unit, setUnit] = useState(scopedUnit || units[1]);
@@ -55,6 +57,7 @@ export function AddEmployeeModal() {
       const result = await addEmployee({
         nip,
         name,
+        gender: (gender as GenderCode) || null,
         birthDate: birthDate || null,
         job,
         unit: scopedUnit || unit,
@@ -69,6 +72,7 @@ export function AddEmployeeModal() {
       }
       setNip('');
       setName('');
+      setGender('');
       setBirthDate('');
       setJob('');
       setLocation('');
@@ -182,6 +186,20 @@ export function AddEmployeeModal() {
               disabled={submitting}
               value={birthDate}
               onChange={(e) => setBirthDate(e.target.value)}
+            />
+          </FormField>
+          <FormField label="Jenis Kelamin (Opsional)" htmlFor="emp-gender">
+            <Select
+              id="emp-gender"
+              label="Jenis kelamin"
+              disabled={submitting}
+              value={gender}
+              onChange={setGender}
+              options={[
+                { value: '', label: '— Belum diisi —' },
+                { value: 'L', label: 'L · Laki-laki' },
+                { value: 'P', label: 'P · Perempuan' },
+              ]}
             />
           </FormField>
         </div>

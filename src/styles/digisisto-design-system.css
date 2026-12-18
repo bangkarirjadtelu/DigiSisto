@@ -961,16 +961,17 @@
 
   .ds-employees-table col:nth-child(1) { width: 3.5%; }
   .ds-employees-table col:nth-child(2) { width: 8%; }
-  .ds-employees-table col:nth-child(3) { width: 11.5%; }
-  .ds-employees-table col:nth-child(4) { width: 12%; }
-  .ds-employees-table col:nth-child(5) { width: 12%; }
-  .ds-employees-table col:nth-child(6) { width: 6.5%; }
+  .ds-employees-table col:nth-child(3) { width: 11%; }
+  .ds-employees-table col:nth-child(4) { width: 4%; }
+  .ds-employees-table col:nth-child(5) { width: 11.5%; }
+  .ds-employees-table col:nth-child(6) { width: 11.5%; }
   .ds-employees-table col:nth-child(7) { width: 6%; }
-  .ds-employees-table col:nth-child(8) { width: 12.5%; }
+  .ds-employees-table col:nth-child(8) { width: 5.5%; }
   .ds-employees-table col:nth-child(9) { width: 12%; }
-  .ds-employees-table col:nth-child(10) { width: 4.5%; }
-  .ds-employees-table col:nth-child(11) { width: 8%; }
-  .ds-employees-table col:nth-child(12) { width: 3.5%; }
+  .ds-employees-table col:nth-child(10) { width: 11.5%; }
+  .ds-employees-table col:nth-child(11) { width: 4.5%; }
+  .ds-employees-table col:nth-child(12) { width: 7.5%; }
+  .ds-employees-table col:nth-child(13) { width: 3.5%; }
 
   .ds-sheet-table .ds-status-badge,
   .ds-employees-table .ds-status-badge {

@@ -26,6 +26,7 @@ const COLUMNS = [
   { label: 'No', className: 'text-center' },
   { label: 'NIP', className: '' },
   { label: 'Nama Lengkap', className: '' },
+  { label: 'L/P', className: 'text-center' },
   { label: 'Jabatan Struktural', className: '' },
   { label: 'Level', className: '' },
   { label: 'Unit Kerja', className: '' },
@@ -90,7 +91,10 @@ export function EmployeesPage() {
     ? [scopedOperatorUnit]
     : Array.from(new Set([...allUnits, ...options.units]));
   const jobOptions = ['Semua Jabatan', ...options.positions];
-  const statusOptions = ['Semua Status', ...options.statuses];
+  const statusOptions = [
+    { value: 'Semua Status', label: 'Semua Status Pegawai' },
+    ...options.statuses.map((s) => ({ value: s, label: s })),
+  ];
 
   const hasActiveFilters =
     Boolean(query.trim()) ||
@@ -254,6 +258,18 @@ export function EmployeesPage() {
                           {e.nip}
                         </td>
                         <td className="font-semibold text-text-primary break-words">{e.name}</td>
+                        <td
+                          className="text-center font-medium text-text-secondary"
+                          title={
+                            e.gender === 'L'
+                              ? 'Laki-laki'
+                              : e.gender === 'P'
+                                ? 'Perempuan'
+                                : undefined
+                          }
+                        >
+                          {e.gender || '—'}
+                        </td>
                         <td className="text-text-primary leading-snug break-words">
                           {e.job}
                         </td>

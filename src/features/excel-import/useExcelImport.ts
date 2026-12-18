@@ -41,6 +41,7 @@ export interface ImportPreviewState {
     validRows: number;
     duplicateRows: number;
     invalidRows: number;
+    previousBatchCode?: string | null;
     totalFileRows?: number;
     newCount?: number;
     positionChangedCount?: number;

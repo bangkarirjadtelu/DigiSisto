@@ -1,6 +1,7 @@
 export type ImportMappingFieldKey =
   | 'nip'
   | 'name'
+  | 'gender'
   | 'birthDate'
   | 'structuralPosition'
   | 'functionalLevel'
@@ -41,6 +42,13 @@ export const IMPORT_FIELD_SPECS: readonly ImportFieldSpec[] = [
     required: true,
     aliases: ['NAMA', 'NAMA LENGKAP', 'NAMA PEGAWAI'],
     hint: 'Nama lengkap pegawai',
+  },
+  {
+    key: 'gender',
+    label: 'Jenis Kelamin (L/P)',
+    required: false,
+    aliases: ['JENIS KELAMIN', 'GENDER', 'L P', 'JK', 'KELAMIN'],
+    hint: 'Otomatis dinormalisasi ke L (Laki-laki) / P (Perempuan)',
   },
   {
     key: 'birthDate',

@@ -195,7 +195,7 @@ export async function handleFormationsRoute(
     assertPermission(session, 'formations:read');
     const unitScope = resolveUnitScope(session, null);
 
-    const [units, groups] = await Promise.all([
+    const [units, groups, statuses] = await Promise.all([
       db
         .select({ code: schema.organizationalUnits.code, name: schema.organizationalUnits.name })
         .from(schema.organizationalUnits)
@@ -209,6 +209,10 @@ export async function handleFormationsRoute(
         })
         .from(schema.formationGroups)
         .orderBy(asc(schema.formationGroups.name)),
+      db
+        .select({ name: schema.employeeStatuses.name })
+        .from(schema.employeeStatuses)
+        .orderBy(asc(schema.employeeStatuses.name)),
     ]);
 
     const distinctGroups = Array.from(new Set(groups.map((g) => g.name))).sort();
@@ -217,6 +221,7 @@ export async function handleFormationsRoute(
       units: units.map((u) => u.code),
       groups: distinctGroups,
       levels: ['I', 'II', 'III', 'IV', 'V – VI'],
+      statuses: statuses.map((s) => s.name),
     });
     return;
   }
@@ -234,6 +239,7 @@ export async function handleFormationsRoute(
     const groupFilter = (url.searchParams.get('group') || '').trim();
     const levelFilter = (url.searchParams.get('level') || '').trim();
     const occupancy = (url.searchParams.get('occupancy') || 'all').trim(); // all | filled | vacant | zero
+    const statusFilter = (url.searchParams.get('status') || '').trim();
     const retirementFilter = normalizeRetirementFilter(url.searchParams.get('retirement'));
     const includeArchived = url.searchParams.get('includeArchived') === 'true';
 
@@ -261,6 +267,9 @@ export async function handleFormationsRoute(
       );
     } else if (occupancy === 'zero') {
       rowConditions.push(eq(schema.formations.quota, 0));
+    }
+    if (statusFilter && statusFilter !== 'all') {
+      rowConditions.push(eq(schema.employees.statusName, statusFilter));
     }
 
     if (search) {

@@ -15,6 +15,7 @@ import {
 import { HttpError, getClientIp, readJsonBody, sendJson } from '../lib/http.js';
 import { ensureEmployeeStatus, ensureOrganizationalUnit } from '../lib/lookups.js';
 import { resolveUnitCodeFromExcelFields } from '../lib/sotkUnitMapper.js';
+import { formatGenderLabel, normalizeGenderCode } from '../../src/utils/gender.js';
 import { formatBirthDateId, parseBirthDateToIso } from '../../src/utils/retirement.js';
 import {
   IMPORT_FIELD_SPECS,
@@ -30,6 +31,7 @@ const columnMappingSchema = z
   .object({
     nip: z.string().max(120).optional(),
     name: z.string().max(120).optional(),
+    gender: z.string().max(120).optional(),
     birthDate: z.string().max(120).optional(),
     structuralPosition: z.string().max(120).optional(),
     functionalLevel: z.string().max(120).optional(),
@@ -78,6 +80,7 @@ interface ParsedExcelRow {
   rowNumber: number;
   nip: string;
   name: string;
+  gender: string | null;
   birthDate: string | null;
   unitCode: string;
   structuralPosition: string;
@@ -278,15 +281,10 @@ export async function handleImportsRoute(
           eq(schema.importBatches.status, 'COMMITTED'),
         ),
       )
+      .orderBy(desc(schema.importBatches.committedAt))
       .limit(1);
 
-    if (alreadyCommitted[0]) {
-      throw new HttpError(
-        409,
-        `File Excel ini sudah pernah dikomit pada batch ${alreadyCommitted[0].batchCode}. Impor ganda diblokir.`,
-        'DUPLICATE_IMPORT_FILE',
-      );
-    }
+    const previousBatchCode = alreadyCommitted[0]?.batchCode ?? null;
 
     let workbook: XLSX.WorkBook;
     try {
@@ -348,11 +346,13 @@ export async function handleImportsRoute(
           : '';
 
       const birthDate = parseBirthDateToIso(pickMappedCell(raw, effectiveMapping.birthDate));
+      const gender = normalizeGenderCode(pickMappedCell(raw, effectiveMapping.gender));
 
       return {
         rowNumber: headerRowNumber + idx + 1,
         nip: pickMappedCell(raw, effectiveMapping.nip),
         name: pickMappedCell(raw, effectiveMapping.name),
+        gender,
         birthDate,
         unitCode,
         structuralPosition,
@@ -371,6 +371,7 @@ export async function handleImportsRoute(
         id: schema.employees.id,
         nip: schema.employees.nip,
         name: schema.employees.name,
+        gender: schema.employees.gender,
         birthDate: schema.employees.birthDate,
         unitCode: schema.employees.unitCode,
         structuralPosition: schema.employees.structuralPosition,
@@ -439,27 +440,30 @@ export async function handleImportsRoute(
         };
       }
 
-      // Jangan timpa jabatan struktural / fungsional / tanggal lahir yang sudah ada jika sel di Excel kosong
+      // Jangan timpa jabatan struktural / fungsional / tanggal lahir / gender yang sudah ada jika sel di Excel kosong
       const effectiveRow: ParsedExcelRow = {
         ...row,
+        gender: row.gender || existing.gender || null,
         birthDate: row.birthDate || existing.birthDate || null,
         structuralPosition: row.structuralPosition || existing.structuralPosition || '—',
         functionalLevel: row.functionalLevel || existing.functionalLevel || '',
       };
 
-      // Bandingkan field utama untuk mendeteksi perubahan jabatan/unit/lokasi/status/tanggal lahir
+      // Bandingkan field utama untuk mendeteksi perubahan jabatan/unit/lokasi/status/tanggal lahir/gender
       const posChanged =
         normCompare(existing.structuralPosition) !== normCompare(effectiveRow.structuralPosition) ||
         normCompare(existing.unitCode) !== normCompare(effectiveRow.unitCode) ||
         normCompare(existing.functionalLevel) !== normCompare(effectiveRow.functionalLevel);
 
       const birthDateChanged = (effectiveRow.birthDate || null) !== (existing.birthDate || null);
+      const genderChanged = (effectiveRow.gender || null) !== (existing.gender || null);
 
       const dataChanged =
         normCompare(existing.name) !== normCompare(effectiveRow.name) ||
         normCompare(existing.workLocation) !== normCompare(effectiveRow.workLocation) ||
         normCompare(existing.statusName) !== normCompare(effectiveRow.statusName) ||
         birthDateChanged ||
+        genderChanged ||
         !existing.isActive;
 
       const diffParts: string[] = [];
@@ -495,6 +499,11 @@ export async function handleImportsRoute(
         diffParts.push('Tanggal lahir');
         prevParts.push(formatBirthDateId(existing.birthDate));
         nextParts.push(formatBirthDateId(effectiveRow.birthDate));
+      }
+      if (genderChanged) {
+        diffParts.push('Jenis kelamin');
+        prevParts.push(formatGenderLabel(existing.gender));
+        nextParts.push(formatGenderLabel(effectiveRow.gender));
       }
       if (!existing.isActive) {
         diffParts.push('Aktif kembali');
@@ -541,6 +550,7 @@ export async function handleImportsRoute(
         rowNumber: 0,
         nip: emp.nip,
         name: emp.name,
+        gender: emp.gender || null,
         birthDate: emp.birthDate || null,
         unitCode: emp.unitCode,
         structuralPosition: emp.structuralPosition,
@@ -603,6 +613,7 @@ export async function handleImportsRoute(
             rawPayload: {
               nip: item.nip,
               name: item.name,
+              gender: item.gender || null,
               birthDate: item.birthDate || null,
               unitCode: item.unitCode,
               structuralPosition: item.structuralPosition,
@@ -660,6 +671,7 @@ export async function handleImportsRoute(
         validRows: summaryCounts.newCount,
         duplicateRows: summaryCounts.duplicateCount,
         invalidRows: summaryCounts.invalidCount,
+        previousBatchCode,
         ...summaryCounts,
       },
       previewRows: balancedPreviewRows,
@@ -693,21 +705,6 @@ export async function handleImportsRoute(
           'Batch impor ini sudah diproses sebelumnya dan tidak dapat dijalankan ulang.',
           'BATCH_ALREADY_PROCESSED',
         );
-      }
-
-      const dupHash = await tx
-        .select({ id: schema.importBatches.id })
-        .from(schema.importBatches)
-        .where(
-          and(
-            eq(schema.importBatches.fileHash, batch.fileHash),
-            eq(schema.importBatches.status, 'COMMITTED'),
-          ),
-        )
-        .limit(1);
-
-      if (dupHash[0]) {
-        throw new HttpError(409, 'File identik sudah pernah dikomit sebelumnya.', 'DUPLICATE_IMPORT_FILE');
       }
 
       const records = await tx
@@ -764,6 +761,7 @@ export async function handleImportsRoute(
       interface PendingUpdateRow {
         id: string;
         name: string;
+        gender: string | null;
         birthDate: string | null;
         unitId: number;
         unitCode: string;
@@ -828,10 +826,13 @@ export async function handleImportsRoute(
           ).trim();
           const nextWorkLocation = String(data.workLocation || unitCode).trim();
           const nextBirthDate = parseBirthDateToIso(data.birthDate as string | null | undefined) ?? emp.birthDate ?? null;
+          const nextGender =
+            normalizeGenderCode(data.gender as string | null | undefined) ?? emp.gender ?? null;
 
           pendingUpdates.push({
             id: emp.id,
             name: String(data.name || emp.name).trim(),
+            gender: nextGender,
             birthDate: nextBirthDate,
             unitId,
             unitCode,
@@ -889,6 +890,7 @@ export async function handleImportsRoute(
           pendingNewEmployees.push({
             nip,
             name: String(data.name || '').trim(),
+            gender: normalizeGenderCode(data.gender as string | null | undefined),
             birthDate: parseBirthDateToIso(data.birthDate as string | null | undefined),
             unitId,
             unitCode,
@@ -974,12 +976,13 @@ export async function handleImportsRoute(
         const chunk = pendingUpdates.slice(i, i + 150);
         const valueTuples = chunk.map(
           (u) =>
-            sql`(${u.id}::uuid, ${u.name}::text, ${u.birthDate}::date, ${u.unitId}::int, ${u.unitCode}::text, ${u.structuralPosition}::text, ${u.functionalLevel}::text, ${u.workLocation}::text, ${u.statusId}::int, ${u.statusName}::text, ${u.level1}::text, ${u.level2}::text, ${u.level3}::text, ${u.isActive}::boolean)`,
+            sql`(${u.id}::uuid, ${u.name}::text, ${u.gender}::text, ${u.birthDate}::date, ${u.unitId}::int, ${u.unitCode}::text, ${u.structuralPosition}::text, ${u.functionalLevel}::text, ${u.workLocation}::text, ${u.statusId}::int, ${u.statusName}::text, ${u.level1}::text, ${u.level2}::text, ${u.level3}::text, ${u.isActive}::boolean)`,
         );
         await tx.execute(sql`
           UPDATE employees AS e
           SET
             name = v.name,
+            gender = v.gender,
             birth_date = v.birth_date,
             unit_id = v.unit_id,
             unit_code = v.unit_code,
@@ -995,7 +998,7 @@ export async function handleImportsRoute(
             deleted_at = NULL,
             updated_at = NOW()
           FROM (VALUES ${sql.join(valueTuples, sql`, `)}) AS v(
-            id, name, birth_date, unit_id, unit_code, structural_position, functional_level, work_location,
+            id, name, gender, birth_date, unit_id, unit_code, structural_position, functional_level, work_location,
             status_id, status_name, level_1, level_2, level_3, is_active
           )
           WHERE e.id = v.id

@@ -1,0 +1,1 @@
+ALTER TABLE "employees" ADD COLUMN "gender" varchar(16);

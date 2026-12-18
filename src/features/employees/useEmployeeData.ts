@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ApiError, apiRequest } from '@/services/api';
 import type { ApiPaginationMeta, Employee } from '@/types/workforce';
 import type { RetirementFilterKey } from '@/utils/retirement';
+import { normalizeGenderCode } from '@/utils/gender';
 
 export type AddEmployeeResult = { ok: true } | { ok: false; error: string };
 
@@ -9,6 +10,7 @@ interface ApiEmployeeRow {
   id: string;
   nip: string;
   name: string;
+  gender?: string | null;
   birthDate?: string | null;
   unitCode: string;
   structuralPosition: string;
@@ -59,6 +61,7 @@ function mapApiEmployee(row: ApiEmployeeRow): Employee {
     id: row.id,
     nip: row.nip,
     name: row.name,
+    gender: normalizeGenderCode(row.gender),
     birthDate: row.birthDate ?? null,
     job: row.structuralPosition,
     unit: row.unitCode,
@@ -174,6 +177,7 @@ export function useEmployeeData(
         body: {
           nip: input.nip.trim(),
           name: input.name.trim(),
+          gender: input.gender || null,
           birthDate: input.birthDate || null,
           unitCode: input.unit.trim(),
           structuralPosition: input.job.trim(),
@@ -201,6 +205,7 @@ export function useEmployeeData(
     employeeId: string,
     payload: {
       name?: string;
+      gender?: 'L' | 'P' | null;
       birthDate?: string | null;
       unitCode?: string;
       structuralPosition?: string;

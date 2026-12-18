@@ -45,6 +45,7 @@ const {
   matchesRetirementFilter,
 } = require('../src/utils/retirement.ts');
 const { resolveAutoColumnMapping } = require('../src/utils/importMapping.ts');
+const { normalizeGenderCode, formatGenderLabel } = require('../src/utils/gender.ts');
 const { escapeCsvCell, serializeCsv } = require('../src/utils/csv.ts');
 const { routeConfig } = require('../src/routes/config.tsx');
 const { AuthContext } = require('../src/context/AuthContext.tsx');
@@ -440,4 +441,20 @@ test('LoginMascot renders idle, password-hidden, and password-visible moods safe
     const html = renderToString(React.createElement(LoginMascot, { mood }));
     assert.ok(html.includes(`data-mood="${mood}"`));
   }
+});
+
+test('gender normalization converts Excel values to L/P codes and auto-maps JENIS KELAMIN', () => {
+  assert.equal(normalizeGenderCode('PRIA'), 'L');
+  assert.equal(normalizeGenderCode('Laki-laki'), 'L');
+  assert.equal(normalizeGenderCode('L'), 'L');
+  assert.equal(normalizeGenderCode('WANITA'), 'P');
+  assert.equal(normalizeGenderCode('Perempuan'), 'P');
+  assert.equal(normalizeGenderCode('P'), 'P');
+  assert.equal(normalizeGenderCode(''), null);
+  assert.equal(formatGenderLabel('L'), 'Laki-laki');
+  assert.equal(formatGenderLabel('P'), 'Perempuan');
+  assert.equal(formatGenderLabel(null), '—');
+
+  const mapped = resolveAutoColumnMapping(['NIP', 'NAMA LENGKAP', 'JENIS KELAMIN']);
+  assert.equal(mapped.gender, 'JENIS KELAMIN');
 });

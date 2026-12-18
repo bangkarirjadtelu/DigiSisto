@@ -136,12 +136,14 @@ export function ExcelImportPanel() {
           <p className="mt-3 text-xs leading-6 text-text-secondary">
             Sistem membandingkan file Excel dengan database aktif berdasarkan <strong>NIP</strong>{' '}
             dan mengenali kolom: <strong>NIP</strong>, <strong>Nama Lengkap</strong>,{' '}
+            <strong>Jenis Kelamin (L/P)</strong>, <strong>Tanggal Lahir</strong>,{' '}
             <strong>Jabatan Struktural</strong>, <strong>Jabatan Fungsional</strong>,{' '}
             <strong>Lokasi Kerja</strong>, <strong>Lokasi Kerja SOTK / Unit</strong>, serta{' '}
             <strong>Status Pegawai</strong>.
           </p>
           <div className="ds-alert-info mt-4">
-            File yang identik (SHA-256 sama) tidak dapat dikomit dua kali untuk mencegah duplikasi.
+            File yang sama tetap dapat diimpor ulang untuk menyinkronkan kolom baru atau perubahan
+            mapping; baris yang sudah identik otomatis dilewati.
           </div>
         </Card>
 
